@@ -4,7 +4,7 @@ import json
 
 from app.game.controllers.movement import NORMAL_SPEED
 from app.game.game_room import GameRoom
-from app.game.models import Phase
+from app.game.models import InputState, Phase
 from app.main import _json_of_map
 from tests.conftest import started_room
 
@@ -42,3 +42,23 @@ def test_move_speed_is_what_the_tick_uses():
     room.phase = Phase.MEETING
     assert room.private_state_for(me)["moveSpeed"] == 0
     assert room.private_state_for("nobody")["moveSpeed"] == 0
+
+
+def test_every_input_is_confirmed_with_the_ticks_it_was_held():
+    room, me = _running_room()
+    room.apply_input(me, InputState(right=True, down=True), 7)
+    before = room.private_state_for(me)["me"]
+    assert (before["seq"], before["ticks"], before["bits"]) == (7, 0, 0b1010)
+    for _ in range(3):
+        room._movement_ctl.tick_movement(0.05)
+    after = room.private_state_for(me)["me"]
+    assert (after["seq"], after["ticks"]) == (7, 3)
+    assert (after["x"], after["y"]) == (room.players[me].x, room.players[me].y)
+
+
+def test_forgotten_keys_show_up_in_the_confirmation():
+    room, me = _running_room()
+    room.apply_input(me, InputState(left=True), 3)
+    room.players[me].input_state = InputState()  # what a meeting does
+    assert room.private_state_for(me)["me"]["bits"] == 0
+    assert room.private_state_for(me)["me"]["seq"] == 3

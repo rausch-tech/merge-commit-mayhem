@@ -506,7 +506,7 @@ nur `BotManager.tick` setzt sein `input_state` statt eines WS-Clients.
 
 `rejoinToken` steht in keiner anderen Nachricht und geht nur an diesen Client. Er legt ihn neben der `playerId` ab, zeigt ihn nie an und schickt ihn nur mit `rejoin` zurück.
 
-`map` ist die volle Spielkarte als JSON - Räume, Wand-Linien, Türen, Spawn-Punkte, Task-Anker, Sabotage-Panel-Positionen, Vents, War-Room-ID. Client cachet sie für die Dauer der Session. Dazu kommt `collision`: alle Rechtecke `[x1, y1, x2, y2]`, an denen der Server Figuren aufhält. Der 3D-Client bewegt die eigene Figur damit sofort selbst (`godot-3d/scripts/fx/own_motion.gd`) und gleicht sie mit den Positionen aus `game_state` ab. Entscheidend bleibt der Server.
+`map` ist die volle Spielkarte als JSON - Räume, Wand-Linien, Türen, Spawn-Punkte, Task-Anker, Sabotage-Panel-Positionen, Vents, War-Room-ID. Client cachet sie für die Dauer der Session. Dazu kommt `collision`: alle Rechtecke `[x1, y1, x2, y2]`, an denen der Server Figuren aufhält. Der 3D-Client bewegt die eigene Figur damit sofort selbst (`godot-3d/scripts/fx/own_motion.gd`) und gleicht sie mit `private_state.me` ab. Entscheidend bleibt der Server.
 
 ### `lobby_state` (broadcast)
 
@@ -581,10 +581,13 @@ Wird gesendet bei jeder Änderung: Join, Disconnect, `rejoin`, `select_map`, Rol
     "visionRadius": 700.0, // px, 0 = unbegrenzt (Geister, Meeting)
     "inLava": false,
     "moveSpeed": 300.0, // px/s, mit dem der Server dich gerade bewegt, 0 = festgehalten
+    "me": { "x": 1912.5, "y": 430.0, "seq": 12, "ticks": 4, "bits": 8 }, // Bestätigung der Eingaben, siehe unten
     "chaosMates": [], // Spieler-IDs der anderen Chaos-Agenten
   },
 }
 ```
+
+`me` sagt, wo der Server dich ungerundet hat und welche Eingabe dorthin geführt hat: `seq` ist die Nummer aus dem letzten `player_input`, `ticks` die Zahl der Ticks seitdem, `bits` die gehaltenen Tasten (1 hoch, 2 runter, 4 links, 8 rechts). Der 3D-Client rechnet von dort aus nur die Schritte nach, die der Server noch nicht kennt. `seq` in `player_input` ist optional, der 2D-Client schickt es nicht.
 
 Jeder bekommt nur seinen eigenen Stand. `chaosMates` ist für das Release-Team immer `[]`, auch für Geister, und bei nur einem Chaos-Agenten ebenso. Ausgeschiedene Agenten bleiben in der Liste.
 

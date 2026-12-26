@@ -8,6 +8,7 @@ const SEND_INTERVAL: float = 0.05
 var _ws: WSClient = null
 var _accum: float = SEND_INTERVAL
 var _sent: int = -1
+var _seq: int = 0
 var _enabled: bool = false
 # While blocked (chat focus, mini game, menu) an all-released state is sent, so
 # the character stops instead of running on.
@@ -20,6 +21,10 @@ func attach(ws: WSClient) -> void:
 # not the keys, so both sides always walk by the same input.
 func sent_bits() -> int:
 	return maxi(_sent, 0)
+
+# Number of that input, the server confirms it in private_state.me.
+func seq() -> int:
+	return _seq
 
 func set_enabled(value: bool) -> void:
 	_enabled = value
@@ -43,9 +48,11 @@ func _process(delta: float) -> void:
 	if bits == _sent:
 		return
 	_sent = bits
+	_seq += 1
 	_accum = 0.0
 	_ws.send(Protocol.TYPE_PLAYER_INPUT, {
 		"up": bits & 1 != 0, "down": bits & 2 != 0, "left": bits & 4 != 0, "right": bits & 8 != 0,
+		"seq": _seq,
 	})
 
 func _sample() -> int:

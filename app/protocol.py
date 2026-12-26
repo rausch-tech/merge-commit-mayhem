@@ -37,6 +37,8 @@ class PlayerInputPayload(BaseModel):
     down: bool = False
     left: bool = False
     right: bool = False
+    # Counts up with every input, comes back in private_state.me.
+    seq: int = Field(default=0, ge=0)
 
 
 class JoinRoom(BaseModel):
@@ -480,6 +482,8 @@ class PrivateStateMsg(BaseModel):
     in_lava: bool = False
     # px/s the server moves this player with right now, 0 = held in place.
     move_speed: float = 0.0
+    # {x, y, seq, ticks, bits}: own position and the input that led there.
+    me: dict[str, float] | None = None
     # Ids of the other chaos agents, always empty for the release team.
     chaos_mates: list[str] = Field(default_factory=list)
 
