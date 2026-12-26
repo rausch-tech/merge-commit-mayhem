@@ -1,4 +1,4 @@
-"""Tier 2.1 — Take-Down (stealth kill) regression tests.
+"""Tier 2.1: Take-Down (stealth kill) regression tests.
 
 Covers the chaos-agent-only take-down action, the per-killer cooldown, body
 creation/snapshot semantics, and public_state body shape. Body-report flow
@@ -9,9 +9,11 @@ import random
 
 import pytest
 
+from app.game.balance import TAKEDOWN_COOLDOWN_FLOOR
 from app.game.controllers.meeting import TAKEDOWN_COOLDOWN, TAKEDOWN_RADIUS
 from app.game.game_room import GameRoom, GameRoomError
 from app.game.models import Phase
+from tests.conftest import classic_map, ready_takedowns
 
 
 def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[str]]:
@@ -22,11 +24,12 @@ def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[
 
     if player_count < 4:
         player_count = 4
-    room = GameRoom(code="TKDN")
+    room = GameRoom(code="TKDN", **classic_map())
     ids = []
     for i in range(player_count):
         ids.append(room.add_player(f"p{i}").id)
     room.start(requesting_player_id=ids[0], rng=random.Random(seed))
+    ready_takedowns(room)
     make_task_hold_e(room, "review_pr")
     return room, ids
 
@@ -126,6 +129,11 @@ def test_takedown_target_must_be_alive():
     room.players[target_id].x, room.players[target_id].y = 100.0, 110.0
     with pytest.raises(GameRoomError) as exc:
         room.apply_takedown(killer_id=chaos_id, target_id=target_id)
+    # The death is not public yet: probing must not confirm it.
+    assert exc.value.code == "OUT_OF_RANGE"
+    room.known_dead.add(target_id)
+    with pytest.raises(GameRoomError) as exc:
+        room.apply_takedown(killer_id=chaos_id, target_id=target_id)
     assert exc.value.code == "TARGET_ELIMINATED"
 
 
@@ -141,10 +149,11 @@ def test_takedown_chaos_cannot_kill_chaos():
     """Friendly fire guard: a chaos agent must not be able to take down another
     chaos agent. Without this guard, chaos parity could fire against chaos's
     own team if two chaos agents bumped into each other near a button mash."""
-    room = GameRoom(code="TKDN")
+    room = GameRoom(code="TKDN", **classic_map())
     ids = [room.add_player(f"p{i}").id for i in range(6)]
     # Force a fixed role layout: 2 chaos, 4 release.
     room.start(requesting_player_id=ids[0], rng=random.Random(0))
+    ready_takedowns(room)
     chaos_ids = [pid for pid, p in room.players.items() if p.team == "chaos_agents"]
     if len(chaos_ids) < 2:
         # Bump a release player into chaos manually to construct the scenario
@@ -191,11 +200,23 @@ def test_cooldown_ticks_down_with_dt():
     assert room.takedown_cooldowns[chaos_id] == pytest.approx(cd_start - 1.0)
 
 
-def test_cooldown_initialized_zero_in_start_for_each_chaos():
+def test_cooldown_starts_at_floor_for_each_chaos():
+    room = GameRoom(code="TKDN", **classic_map())
+    host_id = [room.add_player(f"p{i}").id for i in range(7)][0]
+    room.start(requesting_player_id=host_id, rng=random.Random(0))
+    chaos_ids = {p.id for p in room.players.values() if p.team == "chaos_agents"}
+    assert room.takedown_cooldowns == dict.fromkeys(chaos_ids, TAKEDOWN_COOLDOWN_FLOOR)
+
+
+def test_takedown_does_not_reach_through_a_wall():
     room, _ = _started_room()
-    chaos_id, _ = _split_by_team(room)
-    assert chaos_id in room.takedown_cooldowns
-    assert room.takedown_cooldowns[chaos_id] == 0.0
+    chaos_id, release_ids = _split_by_team(room)
+    # Leaning on both sides of the x=1600 wall, 56 px apart.
+    room.players[chaos_id].x, room.players[chaos_id].y = 1572.0, 200.0
+    room.players[release_ids[0]].x, room.players[release_ids[0]].y = 1628.0, 200.0
+    with pytest.raises(GameRoomError) as exc:
+        room.apply_takedown(killer_id=chaos_id, target_id=release_ids[0])
+    assert exc.value.code == "OUT_OF_RANGE"
 
 
 def test_bodies_cleared_in_start():
@@ -207,6 +228,7 @@ def test_bodies_cleared_in_start():
     # Before start: empty.
     assert room.bodies == {}
     room.start(requesting_player_id=next(iter(room.players)), rng=random.Random(0))
+    ready_takedowns(room)
     assert room.bodies == {}
 
 

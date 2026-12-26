@@ -1,4 +1,4 @@
-"""Tier 3.7 — ReleaseNotes plugin tests (write_release_notes)."""
+"""Tier 3.7 - ReleaseNotes plugin tests (write_release_notes)."""
 
 import pytest
 

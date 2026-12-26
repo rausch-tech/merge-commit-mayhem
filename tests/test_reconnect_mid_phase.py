@@ -12,6 +12,7 @@ import random
 
 from app.game.game_room import GameRoom
 from app.game.models import Phase
+from tests.conftest import ready_takedowns
 
 
 def _started(player_count: int = 4) -> tuple[GameRoom, list[str]]:
@@ -21,6 +22,7 @@ def _started(player_count: int = 4) -> tuple[GameRoom, list[str]]:
     for i in range(player_count - 1):
         ids.append(room.add_player(f"p{i}").id)
     room.start(requesting_player_id=host.id, rng=random.Random(0))
+    ready_takedowns(room)
     return room, ids
 
 
@@ -29,7 +31,7 @@ def _started(player_count: int = 4) -> tuple[GameRoom, list[str]]:
 
 def test_disconnect_in_meeting_keeps_seat_through_grace():
     """A player who drops during MEETING keeps their seat and their cast vote
-    is preserved — reconnecting puts them right back without the meeting
+    is preserved - reconnecting puts them right back without the meeting
     needing to restart."""
     room, ids = _started(player_count=4)
     host_id = ids[0]
@@ -47,50 +49,71 @@ def test_disconnect_in_meeting_keeps_seat_through_grace():
     room.cast_vote(voter, target)
     assert room.votes[voter] == target
 
-    # Voter drops — vote stays, phase stays.
+    # Voter drops - vote stays, phase stays.
     room.mark_disconnected(voter)
     assert room.phase is Phase.MEETING
     assert room.votes[voter] == target
     assert room.players[voter].is_connected is False
 
-    # Voter rejoins — same player object, vote intact.
-    rejoined = room.mark_reconnected(voter)
+    # Voter rejoins - same player object, vote intact.
+    rejoined = room.mark_reconnected(voter, room.players[voter].rejoin_token)
     assert rejoined.id == voter
     assert rejoined.is_connected is True
     assert room.votes[voter] == target
 
 
-def test_meeting_resolves_when_remaining_alive_voted_after_disconnect():
-    """If the only un-voted player drops, the next tick should still let the
-    meeting auto-resolve once everyone alive has cast a vote."""
-    room, ids = _started(player_count=4)
-    host_id = ids[0]
+def _meeting(room: GameRoom) -> list[str]:
+    living = [pid for pid, p in room.players.items() if p.is_alive]
+    room._meeting_ctl.begin_meeting(living[0], "Test", None, consume_quota=False)
+    return living
 
-    room.players_with_meeting_left[host_id] = True
-    x_min, y_min, x_max, y_max = room._war_room_bounds
-    room.players[host_id].x = (x_min + x_max) / 2
-    room.players[host_id].y = (y_min + y_max) / 2
-    room.call_emergency_meeting(host_id)
 
-    # All but one alive player skip-vote.
-    voters = [pid for pid, p in room.players.items() if p.is_alive]
-    skipper = voters[-1]
+def test_a_disconnected_player_does_not_delay_the_end_of_the_vote():
+    room, _ = _started(player_count=4)
+    *voters, gone = _meeting(room)
     for pid in voters[:-1]:
         room.skip_vote(pid)
+    room.mark_disconnected(gone)
+    room.tick(0.1)
+    assert room.phase is Phase.MEETING  # one connected vote is still missing
+    room.skip_vote(voters[-1])
+    room.tick(0.1)
+    assert room.phase is Phase.VERDICT
 
-    # The remaining alive player drops mid-meeting before voting.
-    room.mark_disconnected(skipper)
-    # The disconnected player still counts as alive — _all_alive_voted still
-    # gates on living players, regardless of connection. So the meeting does
-    # NOT auto-resolve until either the timer or a final vote arrives.
+
+def test_the_vote_of_a_disconnected_player_still_counts():
+    room, _ = _started(player_count=5)
+    living = _meeting(room)
+    gone, target = living[1], living[2]
+    room.cast_vote(gone, target)
+    room.mark_disconnected(gone)
+    for pid in living:
+        if pid not in (gone, living[0]):
+            room.skip_vote(pid)
+    room.cast_vote(living[0], target)
+    # two votes against two skips
+    room.tick(0.1)
+    assert room.phase is Phase.VERDICT
+    assert room.last_voting_result is not None
+
+
+def test_a_player_who_is_back_is_waited_for_again():
+    room, _ = _started(player_count=4)
+    *voters, gone = _meeting(room)
+    room.mark_disconnected(gone)
+    room.mark_reconnected(gone, room.players[gone].rejoin_token)
+    for pid in voters:
+        room.skip_vote(pid)
     room.tick(0.1)
     assert room.phase is Phase.MEETING
 
-    # Have the disconnected player rejoin and skip too — meeting now resolves.
-    room.mark_reconnected(skipper)
-    room.skip_vote(skipper)
+
+def test_a_network_hiccup_of_everybody_does_not_end_the_meeting():
+    room, _ = _started(player_count=4)
+    for pid in _meeting(room):
+        room.mark_disconnected(pid)
     room.tick(0.1)
-    assert room.phase is Phase.PLAYING
+    assert room.phase is Phase.MEETING
 
 
 # --- mid-mini-game reconnect ------------------------------------------------
@@ -98,7 +121,7 @@ def test_meeting_resolves_when_remaining_alive_voted_after_disconnect():
 
 def test_disconnect_during_mini_game_drops_session():
     """Tier 3.1 invariant: a disconnect cancels the mini-game session
-    immediately. State is not preserved across the bounce — the docs are
+    immediately. State is not preserved across the bounce - the docs are
     clear, this test pins the behaviour."""
     room, ids = _started(player_count=4)
     pid = ids[0]
@@ -115,8 +138,8 @@ def test_disconnect_during_mini_game_drops_session():
     # Task drops back to available (no other player is on it).
     assert room.tasks[task_id].status == "available"
 
-    # Reconnect — no auto-restart of the mini-game.
-    rejoined = room.mark_reconnected(pid)
+    # Reconnect - no auto-restart of the mini-game.
+    rejoined = room.mark_reconnected(pid, room.players[pid].rejoin_token)
     assert rejoined.is_connected is True
     assert pid not in room.active_mini_games
 
@@ -142,6 +165,6 @@ def test_disconnect_after_takedown_does_not_resurrect_victim():
 
     # Victim disconnects + reconnects.
     room.mark_disconnected(release_id)
-    rejoined = room.mark_reconnected(release_id)
+    rejoined = room.mark_reconnected(release_id, room.players[release_id].rejoin_token)
     assert rejoined.is_alive is False  # still dead, just reconnected
     assert rejoined.is_connected is True

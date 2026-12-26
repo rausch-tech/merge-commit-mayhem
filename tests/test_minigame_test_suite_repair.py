@@ -1,4 +1,4 @@
-"""Tier 3.2 — TestSuiteRepair plugin tests."""
+"""Tier 3.2 - TestSuiteRepair plugin tests."""
 
 import pytest
 

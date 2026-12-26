@@ -1,4 +1,4 @@
-"""Tier 3.7 — Mini-Game „PR reviewen" (review_pr task).
+"""Tier 3.7 - Mini-Game „PR reviewen" (review_pr task).
 
 Mechanik (Multi-Select-by-Criterion, mirror of log_filter): Sechs
 Code-Zeilen aus einem fiktiven Pull-Request. Genau zwei davon sind
@@ -93,7 +93,7 @@ class DiffReview(MiniGamePlugin):
         return state["marked_bugs"] >= NUM_BUGS
 
     def public_view(self, state: dict) -> dict:
-        # Note: ``kind`` is intentionally NOT leaked — the client only sees
+        # Note: ``kind`` is intentionally NOT leaked - the client only sees
         # the ``text`` and the ``marked`` flag. Knowing which line is the
         # bug ahead of time would defeat the puzzle.
         return {

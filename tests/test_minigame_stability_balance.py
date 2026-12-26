@@ -1,4 +1,4 @@
-"""Tier 3.7 — StabilityBalance plugin tests (calm_legacy_service)."""
+"""Tier 3.7 - StabilityBalance plugin tests (calm_legacy_service)."""
 
 import pytest
 
@@ -23,7 +23,7 @@ def test_init_state_is_deterministic_per_seed():
 
 def test_init_state_starts_outside_green_zone():
     """Every preset has at least one metric outside the green zone, so the
-    player always has work to do — otherwise the mini-game would auto-
+    player always has work to do - otherwise the mini-game would auto-
     complete on first tick."""
     plugin = StabilityBalance()
     for seed in range(5):
@@ -82,7 +82,7 @@ def test_not_complete_when_any_metric_red():
 def test_default_first_preset_is_solvable_in_few_clicks():
     """Trace the canonical preset (85, 20, 70) to a green state via the
     rotation rules. Sven's playtest can confirm the difficulty feels
-    right — this test just guards the math."""
+    right - this test just guards the math."""
     plugin = StabilityBalance()
     state = {"cpu": 85, "mem": 20, "queue": 70}
     # +mem twice: mem 20→40, queue 70→60 (cross). cpu untouched.

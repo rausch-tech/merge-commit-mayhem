@@ -1,4 +1,4 @@
-"""Tier 3.7 — Mini-Game „Release Notes schreiben" (write_release_notes task).
+"""Tier 3.7 - Mini-Game „Release Notes schreiben" (write_release_notes task).
 
 Mechanik (Click-to-Cycle Sort): Sechs Commit-Messages aus einem
 fiktiven PR-Backlog. Jeder Commit gehoert in eine von vier Kategorien:
@@ -12,7 +12,7 @@ Submit prueft alle Zuweisungen:
     - Alle korrekt  → Mini-Game complete.
     - Mindestens eine falsch → Soft-Reset (alles back auf unassigned).
 
-Drag-and-Drop wurde bewusst verworfen — Mobile-Tricky und auf
+Drag-and-Drop wurde bewusst verworfen - Mobile-Tricky und auf
 Touch-Screens fummelig. Click-to-Cycle funktioniert auf jedem Gerät.
 """
 
@@ -67,7 +67,7 @@ class ReleaseNotes(MiniGamePlugin):
     def init_state(self, seed: int) -> dict:
         rng = random.Random(seed)
         commits: list[dict] = []
-        # Pick: 2 features, 2 bugfixes, 1 breaking, 1 noprod — 6 total.
+        # Pick: 2 features, 2 bugfixes, 1 breaking, 1 noprod - 6 total.
         # Distribution makes the four-bucket choice meaningful even with
         # only six commits.
         per_cat = {"feature": 2, "bugfix": 2, "breaking": 1, "noprod": 1}
@@ -120,7 +120,7 @@ class ReleaseNotes(MiniGamePlugin):
         if all_correct:
             state["solved"] = True
         else:
-            # Soft reset — drop all assignments, player tries again.
+            # Soft reset - drop all assignments, player tries again.
             for c in state["commits"]:
                 c["assigned"] = None
         return state
@@ -129,7 +129,7 @@ class ReleaseNotes(MiniGamePlugin):
         return state.get("solved", False)
 
     def public_view(self, state: dict) -> dict:
-        # ``correct`` is intentionally NOT leaked — the client never sees
+        # ``correct`` is intentionally NOT leaked - the client never sees
         # the answer until they submit. Knowing the correct category up
         # front would defeat the puzzle.
         return {

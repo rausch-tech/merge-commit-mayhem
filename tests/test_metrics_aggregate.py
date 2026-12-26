@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.game import metrics_aggregate
 from app.game.metrics_aggregate import aggregate_metrics
 from app.main import app
 
@@ -183,3 +184,16 @@ def test_endpoint_metrics_with_data(
     # silence: keep the timezone import referenced (linters notice it
     # otherwise once metrics_export grows real-time semantics).
     _ = timezone
+
+
+def test_the_endpoint_reads_the_files_once_a_minute(
+    client: TestClient, tmp_metrics: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MCM_METRICS_DIR", str(tmp_metrics))
+    _write(tmp_metrics, "2026-04-27.jsonl", [_line()])
+    assert client.get("/api/metrics").json()["totalRounds"] == 1
+    _write(tmp_metrics, "2026-04-28.jsonl", [_line()])
+    assert client.get("/api/metrics").json()["totalRounds"] == 1
+    assert client.get("/api/metrics?since=2026-04-27").json()["totalRounds"] == 2
+    monkeypatch.setattr(metrics_aggregate, "CACHE_SECONDS", 0.0)
+    assert client.get("/api/metrics").json()["totalRounds"] == 2

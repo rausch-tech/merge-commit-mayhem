@@ -7,10 +7,10 @@ trigger the same reward path that the hold-E flow uses; everything else
 moved out of ``game_room.py`` and lives here.
 
 Public surface (called from ``GameRoom`` or the WS dispatcher):
-    - start(player_id, task_id, mini_game_id) — open a session
-    - apply_input(player_id, action, params) — handle a player input frame
-    - cancel_all(reason) — drop every session (round end / meeting / reset)
-    - drain_events() — pop pending lifecycle events for the WS layer
+    - start(player_id, task_id, mini_game_id): open a session
+    - apply_input(player_id, action, params): handle a player input frame
+    - cancel_all(reason): drop every session (round end / meeting / reset)
+    - drain_events(): pop pending lifecycle events for the WS layer
 
 Private:
     - _complete(player_id), _cancel(player_id, reason)
@@ -25,7 +25,6 @@ from app.game.minigames.base import MiniGamePluginError
 from app.game.minigames.registry import get_plugin as get_mini_game_plugin
 from app.game.minigames.registry import is_known as mini_game_is_known
 from app.game.runtime import GameRoomError, MiniGameSession
-from app.game.tasks import TASK_RESPAWN_COOLDOWN
 
 if TYPE_CHECKING:
     from app.game.game_room import GameRoom
@@ -44,9 +43,7 @@ class MiniGameController:
         carries a mini_game field. Emits a 'started' event for the WS layer.
         """
         if not mini_game_is_known(mini_game_id):
-            raise GameRoomError(
-                code="UNKNOWN_MINI_GAME", message=f"Unknown mini-game {mini_game_id!r}."
-            )
+            raise GameRoomError(code="UNKNOWN_MINI_GAME", message="Dieses Mini-Game gibt es nicht.")
         plugin = get_mini_game_plugin(mini_game_id)
         seed = random.getrandbits(31)
         state = plugin.init_state(seed)
@@ -75,7 +72,7 @@ class MiniGameController:
         session = self._room.active_mini_games.get(player_id)
         if session is None:
             raise GameRoomError(
-                code="NO_ACTIVE_MINI_GAME", message="No mini-game running for this player."
+                code="NO_ACTIVE_MINI_GAME", message="Du hast gerade kein Mini-Game offen."
             )
         plugin = get_mini_game_plugin(session.plugin_id)
         try:
@@ -120,13 +117,9 @@ class MiniGameController:
         # Apply the same reward + cooldown the hold-E path uses.
         task = self._room.tasks.get(session.task_id)
         if task is not None:
-            self._room._apply_task_reward(task.definition, completed_by=player_id)
-            self._room.completed_tasks_by_player[player_id] = (
-                self._room.completed_tasks_by_player.get(player_id, 0) + 1
-            )
-            task.per_player_progress.clear()
-            task.status = "cooldown"
-            task.cooldown_remaining = TASK_RESPAWN_COOLDOWN
+            self._room._tasks_ctl.finish(player_id, task)
+            if task.status == "in_progress" and not self._someone_at(session.task_id):
+                task.status = "available"  # an undiscovered ghost, see finish()
         self._room.pending_mini_game_events.append(
             (
                 player_id,
@@ -135,11 +128,16 @@ class MiniGameController:
             )
         )
 
+    def _someone_at(self, task_id: str) -> bool:
+        return bool(self._room.tasks[task_id].per_player_progress) or any(
+            s.task_id == task_id for s in self._room.active_mini_games.values()
+        )
+
     def _cancel(self, player_id: str, reason: str) -> None:
         session = self._room.active_mini_games.pop(player_id, None)
         if session is None:
             return
-        # Release the task back to "available" — kein Cooldown bei Cancel.
+        # Release the task back to "available" - kein Cooldown bei Cancel.
         task = self._room.tasks.get(session.task_id)
         if task is not None and task.status == "in_progress":
             task.per_player_progress.pop(player_id, None)

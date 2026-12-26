@@ -1,5 +1,5 @@
 """
-Tests for app/game/llm.py — provider abstraction.
+Tests for app/game/llm.py - provider abstraction.
 
 We never hit the network. Each test patches `urllib.request.urlopen`
 to return a canned response, or asserts that env-driven selection picks
@@ -247,7 +247,7 @@ def test_default_client_partial_local_returns_none(
 ) -> None:
     _clear_llm_env(monkeypatch)
     monkeypatch.setenv("LLM_LOCAL_BASE_URL", "http://localhost:11434/v1")
-    # missing LLM_LOCAL_MODEL — must not pick local
+    # missing LLM_LOCAL_MODEL - must not pick local
     assert llm.get_default_client() is None
 
 

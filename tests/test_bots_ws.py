@@ -144,7 +144,7 @@ def test_remove_unknown_bot_id_is_silent() -> None:
         _join(ws, "ABCD", "Host")
         ws.receive_json()
         ws.send_json({"type": "remove_bot", "payload": {"botId": "ghost"}})
-        # No further frames expected — but the connection must still be alive.
+        # No further frames expected - but the connection must still be alive.
         ws.send_json({"type": "add_bot", "payload": {}})
         next_msg = ws.receive_json()
         assert next_msg["type"] == "lobby_state"
@@ -159,7 +159,7 @@ def test_add_bot_rejected_after_round_starts() -> None:
         _join(ws, "ABCD", "Host")
         ws.receive_json()
         # Pad to MIN_PLAYERS_TO_START via direct registry poke (mirrors
-        # _pad_room_to_min in test_ws_protocol.py — duplicating to keep
+        # _pad_room_to_min in test_ws_protocol.py - duplicating to keep
         # this test file standalone).
         room = registry.get("ABCD")
         assert room is not None
@@ -170,7 +170,7 @@ def test_add_bot_rejected_after_round_starts() -> None:
         # Drain start-game frames until we get private_role / game_state.
         for _ in range(8):
             msg = ws.receive_json()
-            if msg["type"] == "game_state":
+            if msg["type"] == "private_state":  # last frame of the start burst
                 break
 
         ws.send_json({"type": "add_bot", "payload": {}})

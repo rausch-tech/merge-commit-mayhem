@@ -16,7 +16,7 @@ from app.game.roles import CHAOS_ROLES, RELEASE_ROLES, assign, chaos_count_for
         (7, 2),
         (8, 2),
         (9, 2),
-        (10, 3),
+        (10, 2),
         (11, 3),
         (12, 3),
     ],
@@ -48,7 +48,7 @@ def test_assigns_expected_chaos_count(n: int, expected_chaos: int):
         (7, 2),
         (8, 2),
         (9, 2),
-        (10, 3),
+        (10, 2),
         (11, 3),
         (12, 3),
     ],
@@ -86,9 +86,9 @@ def test_lobby_preference_honored_for_release_role():
 
 
 def test_chaos_preferences_silently_ignored():
-    """Preferences for chaos roles never assign chaos — chaos stays random.
+    """Preferences for chaos roles never assign chaos - chaos stays random.
     'a' may or may not be chaos (picked randomly), but their preference was
-    not the deciding factor — verify across many seeds."""
+    not the deciding factor - verify across many seeds."""
     seeds_chaos = 0
     seeds_release = 0
     for seed in range(20):
@@ -101,7 +101,7 @@ def test_chaos_preferences_silently_ignored():
             seeds_chaos += 1
         else:
             seeds_release += 1
-    # Expect roughly chaos_count_for(4)/4 = 1/4 of seeds — preference didn't
+    # Expect roughly chaos_count_for(4)/4 = 1/4 of seeds - preference didn't
     # bias the outcome (would be 100% chaos if it did).
     assert seeds_release > 0  # not always chaos
 
@@ -134,3 +134,33 @@ def test_role_info_exposes_description():
     for info in result.values():
         assert isinstance(info.description, str)
         assert info.description  # non-empty
+
+
+def test_without_wishes_every_release_role_turns_up():
+    everybody = set()
+    for seed in range(50):
+        roles = [i.role for i in assign(list("abcdef"), rng=random.Random(seed)).values()]
+        release = [r for r in roles if r in RELEASE_ROLES]
+        assert sorted(release) == sorted(RELEASE_ROLES)  # five players, five roles
+        first = assign(list("abcdef"), rng=random.Random(seed))["a"].role
+        everybody.add(first)
+    assert everybody >= set(RELEASE_ROLES)
+
+
+def test_big_teams_are_filled_up_with_developers():
+    roles = [i.role for i in assign(list("abcdefghijkl"), rng=random.Random(1)).values()]
+    assert roles.count("developer") == 9 - 4
+    assert all(roles.count(r) == 1 for r in RELEASE_ROLES if r != "developer")
+
+
+def test_a_wish_beats_the_draw_and_developer_is_a_wish_too():
+    for seed in range(30):
+        result = assign(
+            list("abcdef"),
+            rng=random.Random(seed),
+            preferences={"a": "qa_lead", "b": "developer", "c": "qa_lead"},
+        )
+        if result["b"].team == "release_team":
+            assert result["b"].role == "developer"
+        winners = {result[p].role for p in "ac" if result[p].team == "release_team"}
+        assert not winners or "qa_lead" in winners

@@ -1,6 +1,6 @@
 """Slice 1 (Hardening): regression tests that lock in protections the audit
 flagged. Most of the audit's "P1 bugs" turned out to already be guarded
-correctly — these tests pin those guards in place so future refactors don't
+correctly - these tests pin those guards in place so future refactors don't
 silently weaken them. Plus shape-tests for the new ``MeetingContext`` Pydantic
 model that replaced the hand-built dict in ``_snapshot_meeting_context``.
 """
@@ -39,7 +39,7 @@ def test_private_role_for_unknown_player_returns_no_role():
 
 
 def test_private_role_for_lobby_player_returns_no_role():
-    """Pre-start, player has no role yet — must NO_ROLE, not crash."""
+    """Pre-start, player has no role yet - must NO_ROLE, not crash."""
     room = GameRoom(code="ABCD")
     p = room.add_player("Sven")
     with pytest.raises(GameRoomError) as exc:
@@ -66,7 +66,7 @@ def test_apply_mini_game_input_without_session_returns_clean_error():
 
 
 def test_set_map_blocked_during_meeting():
-    """Already covered for PLAYING in test_game_room.py — pin the MEETING-phase
+    """Already covered for PLAYING in test_game_room.py - pin the MEETING-phase
     case too. Sabotage-object-binding would silently break if the map could
     swap mid-meeting."""
     registry = discover_maps()
@@ -109,7 +109,7 @@ def test_meeting_context_serialises_camel_case_with_body():
 
 
 def test_meeting_context_serialises_camel_case_without_body():
-    """Emergency meeting with no reported body — `body` must be None on the
+    """Emergency meeting with no reported body - `body` must be None on the
     wire (frontend hides the body block)."""
     ctx = MeetingContext(reporter_name="Sven", body=None)
     wire = ctx.model_dump(by_alias=True)

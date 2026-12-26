@@ -8,7 +8,7 @@ repairsCompleted, coffeeEnergyAvgAtEnd, playersAliveAtEnd}``.
 
 Aggregator returns win-rates per team, mean duration / meetings /
 force-reboots, summed task counts per role, etc. Designed for cheap
-read-only access — Sven hits ``/api/metrics`` after a Live-Test to see
+read-only access - Sven hits ``/api/metrics`` after a Live-Test to see
 balancing trends without scp'ing the JSONL files off the server.
 
 Failure modes:
@@ -23,9 +23,11 @@ Failure modes:
 from __future__ import annotations
 
 import json
+import threading
+import time
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 from app.game.metrics_export import _resolve_metrics_dir
 
@@ -46,7 +48,7 @@ def aggregate_metrics(since: date | None = None, metrics_dir: Path | None = None
         try:
             file_date = date.fromisoformat(path.stem)
         except ValueError:
-            # Files with non-ISO names (e.g. backups) — skip silently.
+            # Files with non-ISO names (e.g. backups) - skip silently.
             continue
         if since is not None and file_date < since:
             continue
@@ -61,9 +63,31 @@ def aggregate_metrics(since: date | None = None, metrics_dir: Path | None = None
             try:
                 rounds.append(json.loads(stripped))
             except json.JSONDecodeError:
-                # One corrupt row — skip, keep aggregating the rest.
+                # One corrupt row - skip, keep aggregating the rest.
                 continue
     return _aggregate(rounds, since)
+
+
+CACHE_SECONDS: Final[float] = 60.0
+_cache: dict[tuple[Path | None, date | None], tuple[float, dict[str, Any]]] = {}
+_cache_lock = threading.Lock()
+
+
+def cached_metrics(since: date | None = None) -> dict[str, Any]:
+    """``aggregate_metrics``, at most once a minute per question. Runs in the
+    thread pool: with many rounds on disk it takes seconds. The lock makes
+    parallel requests wait for one answer instead of all reading the files."""
+    key = (_resolve_metrics_dir(), since)
+    with _cache_lock:
+        now = time.monotonic()
+        hit = _cache.get(key)
+        if hit is not None and now - hit[0] < CACHE_SECONDS:
+            return hit[1]
+        if len(_cache) >= 16:
+            _cache.clear()
+        result = aggregate_metrics(since)
+        _cache[key] = (now, result)
+        return result
 
 
 def _aggregate(rounds: list[dict[str, Any]], since: date | None) -> dict[str, Any]:

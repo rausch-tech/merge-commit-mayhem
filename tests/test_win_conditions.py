@@ -5,7 +5,7 @@ from app.game.models import Phase
 
 
 def _started_room(n: int = 4) -> GameRoom:
-    """Tier 1.5 raised MIN_PLAYERS_TO_START to 4 — bump any caller below 4."""
+    """Tier 1.5 raised MIN_PLAYERS_TO_START to 4 - bump any caller below 4."""
     if n < 4:
         n = 4
     room = GameRoom(code="ABCD")
@@ -94,7 +94,7 @@ def test_ticks_after_end_are_noops():
     # Snapshot state.
     rp = room.release_progress
     rs = room.remaining_seconds
-    # Force a bunch of ticks — nothing should change.
+    # Force a bunch of ticks - nothing should change.
     for _ in range(100):
         room.tick(0.1)
     assert room.release_progress == rp

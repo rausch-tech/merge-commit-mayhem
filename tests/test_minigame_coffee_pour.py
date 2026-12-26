@@ -1,4 +1,4 @@
-"""Tier 3.4 — CoffeePour plugin tests."""
+"""Tier 3.4 - CoffeePour plugin tests."""
 
 import pytest
 
@@ -14,7 +14,7 @@ from app.game.minigames.coffee_pour import (
 
 @pytest.fixture
 def fake_clock(monkeypatch):
-    """Fake monotonic clock — tests advance ``state["t"]`` deliberately."""
+    """Fake monotonic clock - tests advance ``state["t"]`` deliberately."""
     state = {"t": 1000.0}
 
     def now() -> float:
@@ -39,12 +39,12 @@ def test_stop_inside_sweet_spot_completes(fake_clock):
 def test_stop_too_early_softresets_and_does_not_complete(fake_clock):
     plugin = CoffeePour()
     state = plugin.init_state(seed=0)
-    # Advance only halfway — below sweet spot.
+    # Advance only halfway - below sweet spot.
     fake_clock["t"] += CYCLE_SECONDS * 0.30
     state = plugin.handle_input(state, "stop", {})
     assert state["complete"] is False
     assert plugin.is_complete(state) is False
-    # Cycle was reset — fresh elapsed should be ~0 immediately after.
+    # Cycle was reset - fresh elapsed should be ~0 immediately after.
     assert plugin.public_view(state)["elapsed"] == pytest.approx(0.0, abs=1e-6)
     assert state["attempts"] == 1
 

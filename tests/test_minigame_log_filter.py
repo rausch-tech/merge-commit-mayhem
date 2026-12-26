@@ -1,4 +1,4 @@
-"""Tier 3.5 — LogFilter plugin tests."""
+"""Tier 3.5 - LogFilter plugin tests."""
 
 import pytest
 

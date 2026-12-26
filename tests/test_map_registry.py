@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from app.game.game_map import (
+    DEFAULT_MAP,
     DEFAULT_MAP_ID,
     GameMap,
     discover_maps,
@@ -12,6 +13,7 @@ from app.game.game_map import (
     reload_map_registry,
     resolve_default_map_id,
 )
+from app.game.game_room import GameRoom
 
 
 def test_discover_maps_returns_default_and_small():
@@ -38,7 +40,7 @@ def test_corrupt_json_in_maps_dir_does_not_break_discovery(tmp_path):
     good_payload = json.loads((maps_dir / "default.json").read_text(encoding="utf-8"))
     (tmp_path / "good.json").write_text(json.dumps(good_payload), encoding="utf-8")
     (tmp_path / "broken.json").write_text("{not valid json", encoding="utf-8")
-    # And a structurally invalid one (missing war_room_id) — Pydantic should reject.
+    # And a structurally invalid one (missing war_room_id) - Pydantic should reject.
     bad_struct = {"name": "x", "size": {"width": 1, "height": 1}, "rooms": []}
     (tmp_path / "structbad.json").write_text(json.dumps(bad_struct), encoding="utf-8")
 
@@ -63,7 +65,7 @@ def test_reload_map_registry_replaces_cache():
 
 
 def test_resolve_default_map_id_prefers_default_constant():
-    assert resolve_default_map_id({"default": object(), "small": object()}) == DEFAULT_MAP_ID
+    assert resolve_default_map_id({DEFAULT_MAP_ID: object(), "small": object()}) == DEFAULT_MAP_ID
 
 
 def test_resolve_default_map_id_falls_back_to_first_sorted():
@@ -73,3 +75,10 @@ def test_resolve_default_map_id_falls_back_to_first_sorted():
 def test_resolve_default_map_id_handles_empty_registry():
     # Falls back to the constant so wire never has empty selectedMapId.
     assert resolve_default_map_id({}) == DEFAULT_MAP_ID
+
+
+def test_office_complex_is_the_default_everywhere():
+    room = GameRoom(code="MAPS")
+    assert DEFAULT_MAP_ID == "office_complex"
+    assert room.map_id == DEFAULT_MAP_ID
+    assert room.map.name == get_map_registry()[DEFAULT_MAP_ID].name == DEFAULT_MAP.name

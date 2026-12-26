@@ -1,4 +1,4 @@
-"""Tier 1.2 — Incidents stat groundwork.
+"""Tier 1.2 - Incidents stat groundwork.
 
 The fourth global stat `incidents` (0..100) is a Chaos-pressure stat. This
 slice lays the groundwork: state, clamping helper, win-condition (Chaos wins
@@ -17,7 +17,7 @@ from app.game.tasks import TaskDefinition
 
 
 def _started_room(n: int = 4) -> GameRoom:
-    """Tier 1.5 raised MIN_PLAYERS_TO_START to 4 — bump any caller below 4."""
+    """Tier 1.5 raised MIN_PLAYERS_TO_START to 4 - bump any caller below 4."""
     if n < 4:
         n = 4
     room = GameRoom(code="ABCD")

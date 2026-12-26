@@ -1,10 +1,10 @@
-"""Tier 3.2 — Beispiel-Mini-Game „Test-Suite reparieren".
+"""Tier 3.2 - Beispiel-Mini-Game „Test-Suite reparieren".
 
 Mechanik: 5 fehlerhafte Tests, gemischte Reihenfolge. Spieler muss in
 numerischer Reihenfolge (1 → 5) klicken. Falscher Klick = Soft-Reset (alle
 wieder rot, next_order zurück auf 1). Bei 5/5 ist der Mini-Game complete.
 
-Die Test-Templates sind absichtlich Pseudo-Tests — bei einer späteren
+Die Test-Templates sind absichtlich Pseudo-Tests - bei einer späteren
 LLM-Erweiterung wird ``init_state`` echte Stack-Traces erzeugen, und der
 Spieler muss aus dem Stack-Trace die Reihenfolge ableiten statt sie an einer
 sichtbaren Nummer abzulesen.
@@ -54,7 +54,7 @@ class TestSuiteRepair(MiniGamePlugin):
         if target is None:
             raise MiniGamePluginError(code="UNKNOWN_TEST", message=f"Unknown test_id {test_id!r}.")
         if target["status"] == "fixed":
-            # Already fixed — silently ignore; not a cheat, the client may
+            # Already fixed - silently ignore; not a cheat, the client may
             # double-click before the state echo arrives.
             return state
         if target["order"] == state["next_order"]:

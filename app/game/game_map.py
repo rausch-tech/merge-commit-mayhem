@@ -3,7 +3,7 @@ Map-Loader und Pydantic-Modelle fuer die Spielkarte.
 
 Die Karte definiert: Raeume (Rechtecke), Tueren (zwischen adjacenten Raum-
 Paaren), Spawn-Punkte, Task-Anker, Vents, Sabotage-Panels, MapObjects, und
-welcher Raum der War Room ist. Waende werden NICHT explizit gespeichert —
+welcher Raum der War Room ist. Waende werden NICHT explizit gespeichert -
 sie ergeben sich automatisch aus den Raum-Kanten: jede gemeinsame Kante
 zweier Raeume ist eine Wand, abzueglich aller Tueren auf dieser Kante.
 Map-Aussenkanten werden nicht gewallt (Player-Clamp im MovementController).
@@ -79,7 +79,7 @@ class Room(BaseModel):
     y: int
     width: int
     height: int
-    color: str  # hex — used by 2D browser render
+    color: str  # hex - used by 2D browser render
     # Godot-flavour (optional, ignored by browser):
     floor_material: str = "office"
     wall_height_m: float = 2.6
@@ -96,7 +96,7 @@ class MapSize(BaseModel):
 class TaskAnchor(BaseModel):
     """Spatial anchor for a task. ``object_type`` (e.g. ``ci_console``,
     ``git_terminal``, ``coffee_machine``) lets sabotages bind to the same
-    physical spot — chaos triggers a sabotage *at* the anchor that release-team
+    physical spot - chaos triggers a sabotage *at* the anchor that release-team
     uses for the matching task, so observers can't tell sabotage from task work.
     Maps without ``object_type`` keep the legacy "trigger from anywhere" path.
     """
@@ -132,7 +132,7 @@ class Vent(BaseModel):
 
     `connected_to` is a list of vent ids reachable from this one. Edges should
     be symmetric (if A lists B, B should list A) but the server treats the
-    field literally — so a one-way vent is technically representable.
+    field literally - so a one-way vent is technically representable.
     """
 
     model_config = _camel()
@@ -143,7 +143,7 @@ class Vent(BaseModel):
 
 
 class MapObject(BaseModel):
-    """Tier 4 prop on the map — desks, server racks, kitchen counters,
+    """Tier 4 prop on the map - desks, server racks, kitchen counters,
     plants. Bounding box for server-side collision plus a logical ``kind``
     that each client maps to its own visual asset (browser: coloured
     rectangle with label, Godot: PackedScene from a kind→.gltf table).
@@ -313,15 +313,15 @@ def _wall_rect(axis: str, edge_pos: int, seg_start: int, seg_end: int) -> tuple[
 
 
 def _is_map_edge(axis: str, edge_pos: int, map_size: MapSize) -> bool:
-    """True if the given edge sits exactly on the outer map boundary —
+    """True if the given edge sits exactly on the outer map boundary -
     those are NOT walled (the MovementController clamps perimeter)."""
     if axis == "x":
         return edge_pos == 0 or edge_pos == map_size.width
     return edge_pos == 0 or edge_pos == map_size.height
 
 
-def compute_walls(game_map: GameMap) -> list[tuple[int, int, int, int]]:
-    """Concrete wall rectangles for the map. Computed once per map; pure.
+def compute_room_walls(game_map: GameMap) -> list[tuple[int, int, int, int]]:
+    """Structural wall rectangles only (no furniture). Pure; blocks sight.
 
     Slice-3 algorithm: walls are derived from adjacent room edges, with
     door cutouts. For each room edge:
@@ -329,7 +329,6 @@ def compute_walls(game_map: GameMap) -> list[tuple[int, int, int, int]]:
         Processed once per room pair (dedup via ``processed`` set).
       - Non-shared (perimeter-of-room) portions → wall, unless the edge
         sits on the map outer boundary.
-    Plus blocking ``map_objects`` (Tier 4 props) get their AABBs added.
     """
     out: list[tuple[int, int, int, int]] = []
     rooms = list(game_map.rooms)
@@ -355,7 +354,7 @@ def compute_walls(game_map: GameMap) -> list[tuple[int, int, int, int]]:
                 if ovl is not None:
                     shared.append((other.id, ovl))
 
-            # Shared portions — emit walls (with door cutouts), one per pair.
+            # Shared portions - emit walls (with door cutouts), one per pair.
             for other_id, (ovl_start, ovl_end) in shared:
                 pair_key = tuple(sorted([room.id, other_id]))
                 key = (axis, edge_pos, pair_key[0], pair_key[1], ovl_start, ovl_end)
@@ -376,17 +375,20 @@ def compute_walls(game_map: GameMap) -> list[tuple[int, int, int, int]]:
                 for seg_start, seg_end in _interval_subtract(ovl_start, ovl_end, cutouts):
                     out.append(_wall_rect(axis, edge_pos, seg_start, seg_end))
 
-            # Perimeter portions — only if this edge isn't on the map boundary.
+            # Perimeter portions - only if this edge isn't on the map boundary.
             if not _is_map_edge(axis, edge_pos, game_map.size):
                 shared_cuts = [ovl for _, ovl in shared]
                 for seg_start, seg_end in _interval_subtract(start, end, shared_cuts):
                     out.append(_wall_rect(axis, edge_pos, seg_start, seg_end))
-
-    # Tier 4: blocking MapObjects.
-    for obj in game_map.map_objects:
-        if obj.blocks_movement:
-            out.append(map_object_aabb(obj))
     return out
+
+
+def compute_walls(game_map: GameMap) -> list[tuple[int, int, int, int]]:
+    """Everything that blocks movement: room walls plus the AABBs of blocking
+    ``map_objects`` (Tier 4 props)."""
+    return compute_room_walls(game_map) + [
+        map_object_aabb(obj) for obj in game_map.map_objects if obj.blocks_movement
+    ]
 
 
 def war_room_bounds_for(game_map: GameMap) -> tuple[int, int, int, int]:
@@ -402,7 +404,7 @@ def task_position_map(game_map: GameMap) -> dict[str, tuple[float, float]]:
 
     Both legacy ``task_anchors`` and Tier-4 ``map_objects`` with a
     ``task_id`` contribute. When the same task id appears in both, the
-    MapObject wins because that's the newer system — but in practice,
+    MapObject wins because that's the newer system - but in practice,
     a map should pick one or the other.
     """
     out: dict[str, tuple[float, float]] = {a.task_id: (a.x, a.y) for a in game_map.task_anchors}
@@ -413,19 +415,20 @@ def task_position_map(game_map: GameMap) -> dict[str, tuple[float, float]]:
 
 
 # Default map loaded at module import time. Tests can override.
-_DEFAULT_MAP_PATH: Final[Path] = Path(__file__).parent.parent.parent / "maps" / "default.json"
+DEFAULT_MAP_ID: Final[str] = "office_complex"
+_DEFAULT_MAP_PATH: Final[Path] = (
+    Path(__file__).parent.parent.parent / "maps" / f"{DEFAULT_MAP_ID}.json"
+)
 DEFAULT_MAP: Final[GameMap] = load_map(_DEFAULT_MAP_PATH)
 
 
 # --- map registry -----------------------------------------------------------
 
-DEFAULT_MAP_ID: Final[str] = "default"
-
 _MAPS_DIR: Final[Path] = Path(__file__).parent.parent.parent / "maps"
 _log = logging.getLogger("mcm.maps")
 
 # Files in the maps/ directory that aren't game maps. Currently just the
-# kinds-registry (Tier 3.8.7) — the discovery loop skips these instead
+# kinds-registry (Tier 3.8.7) - the discovery loop skips these instead
 # of trying to validate them as GameMap (and noisily logging the failure
 # at every save_map / reload_map_registry call).
 _NON_MAP_FILES: Final[frozenset[str]] = frozenset({"kinds.json"})
@@ -441,7 +444,7 @@ def discover_maps(maps_dir: Path | None = None) -> dict[str, GameMap]:
     ``maps_dir`` defaults to the module-level ``_MAPS_DIR`` looked up at
     call time so tests can monkey-patch it without rebinding default args.
 
-    Files that fail to load are logged and skipped — one bad map should not
+    Files that fail to load are logged and skipped - one bad map should not
     poison the whole registry. Result keys are sorted alphabetically for
     deterministic ordering on the wire.
     """

@@ -2,14 +2,14 @@
 
 Build-Output (`scripts/godot-web-export.sh`) landet unter
 ``godot-3d/exports/``. ``app/main.py`` mountet das Verzeichnis nur wenn
-``index.html`` existiert. Wenn nicht: kein Mount, /godot gibt 404.
+``index.html`` existiert. Wenn nicht, leitet /godot/ auf /play um.
 
 Wenn der Build vorliegt: der Mount muss
 - index.html bei ``/godot/`` ausliefern,
 - ``Cross-Origin-Opener-Policy`` und ``Cross-Origin-Embedder-Policy``
   setzen (sonst kann der Browser-Build kein SharedArrayBuffer nutzen),
 - die anderen Pfade (``/``, ``/static/...``) NICHT mit den Headers
-  belegen — die wuerden CDN-Resources im Editor blockieren.
+  belegen - die wuerden CDN-Resources im Editor blockieren.
 """
 
 from pathlib import Path
@@ -39,7 +39,7 @@ def test_landing_does_not_carry_godot_isolation_headers() -> None:
 
 @pytest.mark.skipif(
     not _has_build(),
-    reason="Godot-Web-Build nicht vorhanden — scripts/godot-web-export.sh ausfuehren",
+    reason="Godot-Web-Build nicht vorhanden - scripts/godot-web-export.sh ausfuehren",
 )
 def test_godot_index_served_with_isolation_headers() -> None:
     client = TestClient(app)

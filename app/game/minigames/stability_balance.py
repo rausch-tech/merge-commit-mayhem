@@ -1,6 +1,6 @@
-"""Tier 3.7 — Mini-Game „Legacy-Service beruhigen" (calm_legacy_service task).
+"""Tier 3.7 - Mini-Game „Legacy-Service beruhigen" (calm_legacy_service task).
 
-Mechanik (Closed-loop Balancing): Drei Metriken — CPU, Memory, Queue —
+Mechanik (Closed-loop Balancing): Drei Metriken - CPU, Memory, Queue -
 beginnen alle ausserhalb der grünen Zone. Spieler hat sechs Buttons
 (+/- pro Metrik). Jede Aktion bewegt die Ziel-Metrik um ±10, drückt
 aber die *naechste* Metrik um ∓5 in die Gegenrichtung (Rotation:
@@ -10,7 +10,7 @@ Metriken gleichzeitig im Range [40, 60] liegen.
 Initial-Werte sind absichtlich asymmetrisch (CPU hoch, Memory tief,
 Queue hoch), damit der Spieler ueberlegen muss in welcher Reihenfolge
 er korrigiert. Der Soft-Failure-Modus ist „weiter klicken bis alles
-green" — kein Hard-Reset, keine Sackgassen, da alle Werte in [0, 100]
+green" - kein Hard-Reset, keine Sackgassen, da alle Werte in [0, 100]
 clamping. Sven's playtest soll zeigen ob der Schwierigkeitsgrad passt.
 """
 

@@ -82,7 +82,7 @@ def test_aabb_rotation_90_or_270_swaps_dimensions(rot):
 
 def test_legacy_map_without_map_objects_still_loads():
     """A map without ``mapObjects`` (small.json) keeps validating cleanly
-    — backward-compat invariant. ``default.json`` opts in (the Tier-4
+    - backward-compat invariant. ``default.json`` opts in (the Tier-4
     redesign added ~40 props); use small.json as the no-objects fixture."""
     from app.game.game_map import discover_maps
 
@@ -117,7 +117,7 @@ def test_map_object_json_roundtrip_keeps_camel_case_on_wire():
 
 
 def test_map_object_rejects_invalid_rotation():
-    """Only 0/90/180/270 are allowed — anything else fails Pydantic
+    """Only 0/90/180/270 are allowed - anything else fails Pydantic
     validation. Editor + JSON authors get a fast error."""
     from pydantic import ValidationError
 
@@ -332,7 +332,7 @@ def test_compute_walls_blocks_movement_filter(objects):
         if obj.blocks_movement:
             assert aabb in walls
         # else: aabb may or may not be in walls (could collide with a wall
-        # line) — we don't assert absence, only presence-when-expected.
+        # line) - we don't assert absence, only presence-when-expected.
 
 
 # --- Wire snapshot: GameMap.model_dump emits mapObjects --------------------
@@ -340,7 +340,7 @@ def test_compute_walls_blocks_movement_filter(objects):
 
 def test_game_map_serialises_map_objects_in_camel_case():
     """The `room_joined` payload sends ``room.map.model_dump(by_alias=True)``.
-    Clients (browser + Godot) read ``map.mapObjects`` from that — the field
+    Clients (browser + Godot) read ``map.mapObjects`` from that - the field
     must appear in camelCase, not snake_case."""
     base = DEFAULT_MAP.model_dump(by_alias=False)
     base["map_objects"] = [

@@ -1,7 +1,7 @@
 """Property-based tests for the Tier 3.5 coffee economy.
 
 These tests exercise the invariants that hand-rolled examples would miss
-— Hypothesis generates dt schedules, energy-init values, decay-modifier
+- Hypothesis generates dt schedules, energy-init values, decay-modifier
 combinations, and verifies the controller never violates the bounds the
 rest of the game assumes (0 <= coffee_energy <= max_coffee, ghosts don't
 decay, the decay constant matches what the docstring promises).
@@ -62,7 +62,7 @@ def test_coffee_energy_stays_in_bounds_after_any_decay_schedule(schedule: list[f
 def test_alive_players_decay_at_role_rate(dt: float) -> None:
     """Each alive player's energy drops by exactly
     ``COFFEE_BASE_DECAY_PER_SECOND * role.coffee_decay_modifier * dt``
-    in a single tick — modulo the 0.0 floor when the schedule undershoots."""
+    in a single tick - modulo the 0.0 floor when the schedule undershoots."""
     room = _make_started_room(player_count=4)
     before = {pid: p.coffee_energy for pid, p in room.players.items()}
     room._tick_coffee_energy(dt)
@@ -78,7 +78,7 @@ def test_alive_players_decay_at_role_rate(dt: float) -> None:
 @given(schedule=_dt_schedule)
 @settings(max_examples=40, deadline=None)
 def test_ghosts_do_not_decay(schedule: list[float]) -> None:
-    """A dead player's coffee_energy must be invariant under tick — ghosts
+    """A dead player's coffee_energy must be invariant under tick - ghosts
     are out of the team economy."""
     room = _make_started_room(player_count=4)
     # Force one player to ghost state.
@@ -107,7 +107,7 @@ def test_zero_or_negative_dt_is_a_no_op(dt: float) -> None:
 @settings(max_examples=40, deadline=None)
 def test_splash_coffee_never_exceeds_max(amount: float) -> None:
     """``_splash_coffee_to_neighbours`` adds energy to teammates within
-    radius — but never above their personal max_coffee cap."""
+    radius - but never above their personal max_coffee cap."""
     room = _make_started_room(player_count=4)
     src_pid = next(iter(room.players.keys()))
     src = room.players[src_pid]
@@ -143,3 +143,14 @@ def test_splash_coffee_only_helps_neighbours_within_radius(amount: float, radius
     room._splash_coffee_to_neighbours(src_pid, amount=amount, radius=radius)
     for pid in far_pids:
         assert room.players[pid].coffee_energy == before[pid]
+
+
+def test_a_full_cup_lasts_about_four_minutes() -> None:
+    room = _make_started_room()
+    player = next(iter(room.players.values()))
+    player.role, player.max_coffee, player.coffee_energy = "developer", 100.0, 100.0
+    seconds = 0
+    while player.coffee_energy > 0:
+        room._tick_coffee_energy(1.0)
+        seconds += 1
+    assert 225 <= seconds <= 255

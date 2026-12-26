@@ -1,4 +1,4 @@
-"""Movement controller — per-tick player movement, coffee decay, vents.
+"""Movement controller: per-tick player movement, coffee decay, vents.
 
 Owns everything the per-tick loop does to player positions and the
 energy economy that gates speed: WASD-driven step + wall collision +
@@ -7,21 +7,27 @@ with movement, the personal coffee-energy decay, and the chaos-only
 vent teleport (the only off-tick movement primitive in the game).
 
 Public surface:
-    - tick_movement(dt) — run the per-tick step loop for every alive
+    - tick_movement(dt): run the per-tick step loop for every alive
       player, applying speed scaling and wall collision
-    - tick_takedown_cooldowns(dt) — decay every chaos player's
+    - tick_takedown_cooldowns(dt): decay every chaos player's
       takedown cooldown
-    - tick_coffee_energy(dt) — decay personal coffee_energy for
+    - tick_coffee_energy(dt): decay personal coffee_energy for
       every alive player
-    - current_speed_for(player_id) — px/s the room would step the
+    - current_speed_for(player_id): px/s the room would step the
       given player this tick
-    - use_vent(player_id, target_vent_id) — chaos-only teleport
+    - use_vent(player_id, target_vent_id): chaos-only teleport
 """
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
+from app.game.balance import (
+    COFFEE_SECONDS_PER_CUP,
+    LAVA_COFFEE_DRAIN_PER_SECOND,
+    LAVA_SPEED_FACTOR,
+)
 from app.game.models import Phase
 from app.game.roles import movement_speed_multiplier, role_by_id
 from app.game.runtime import GameRoomError
@@ -33,10 +39,10 @@ if TYPE_CHECKING:
     from app.game.game_room import GameRoom
 
 
-COFFEE_BASE_DECAY_PER_SECOND = 1.4
+COFFEE_BASE_DECAY_PER_SECOND = 100.0 / COFFEE_SECONDS_PER_CUP
 """Decay points-per-second at coffee_decay_modifier=1.0 (Tier 3.5).
 
-The role's coffee_decay_modifier scales this — DevOps drains fastest,
+The role's coffee_decay_modifier scales this - DevOps drains fastest,
 QA Lead and the Caffeine Collector drain slower."""
 
 
@@ -50,7 +56,7 @@ class MovementController:
         """Per-tick step loop. Called from GameRoom.tick() while in PLAYING."""
         room = self._room
         for player in room.players.values():
-            # Tier 3.1: a player inside a mini-game is locked in place — their
+            # Tier 3.1: a player inside a mini-game is locked in place - their
             # WASD inputs are ignored until the session ends.
             if player.id in room.active_mini_games:
                 continue
@@ -58,6 +64,7 @@ class MovementController:
             dy = int(player.input_state.down) - int(player.input_state.up)
             if not (dx or dy):
                 continue
+            room.social.clear_busy(player.id)
             # Ghosts ignore the slow-down sabotages and pass through walls.
             speed = self.current_speed_for(player.id) if player.is_alive else NORMAL_SPEED
             length = (dx * dx + dy * dy) ** 0.5
@@ -92,7 +99,7 @@ class MovementController:
             player.x = new_x
             player.y = new_y
 
-            # Map-edge clamp (perimeter) — applies to ghosts too.
+            # Map-edge clamp (perimeter) - applies to ghosts too.
             if player.x < 0:
                 player.x = 0.0
             elif player.x > room.map.size.width:
@@ -111,7 +118,7 @@ class MovementController:
     def tick_coffee_energy(self, dt: float) -> None:
         """Each alive player's personal coffee_energy decays over time. Decay
         rate scales with the role's coffee_decay_modifier (DevOps drains fast,
-        Caffeine Collector / QA Lead sip slowly). Ghosts don't decay — they
+        Caffeine Collector / QA Lead sip slowly). Ghosts don't decay - they
         no longer interact with the team economy."""
         if dt <= 0:
             return
@@ -119,8 +126,10 @@ class MovementController:
             if not player.is_alive:
                 continue
             rd = role_by_id(player.role)
-            decay = COFFEE_BASE_DECAY_PER_SECOND * rd.coffee_decay_modifier * dt
-            player.coffee_energy = max(0.0, player.coffee_energy - decay)
+            decay = COFFEE_BASE_DECAY_PER_SECOND * rd.coffee_decay_modifier
+            if self._room.meltdown.is_in_lava(player):
+                decay += LAVA_COFFEE_DRAIN_PER_SECOND
+            player.coffee_energy = max(0.0, player.coffee_energy - decay * dt)
 
     # --- speed query ---------------------------------------------------------
 
@@ -129,14 +138,18 @@ class MovementController:
 
         Floor is COFFEE_SLOW_SPEED (set by global coffee_outage / mandatory
         meeting), otherwise NORMAL_SPEED scaled by the player's role + own
-        coffee_energy (Tier 3.5)."""
+        coffee_energy (Tier 3.5). Lava slows down on top of either."""
         room = self._room
-        if room.coffee_level == 0 or room.meeting_active_for > 0:
-            return COFFEE_SLOW_SPEED
         player = room.players.get(player_id)
-        if player is None:
-            return NORMAL_SPEED
-        return NORMAL_SPEED * movement_speed_multiplier(player.role, player.coffee_energy)
+        if room.coffee_level == 0 or room.meeting_active_for > 0:
+            speed = COFFEE_SLOW_SPEED
+        elif player is None:
+            speed = NORMAL_SPEED
+        else:
+            speed = NORMAL_SPEED * movement_speed_multiplier(player.role, player.coffee_energy)
+        if player is not None and room.meltdown.is_in_lava(player):
+            speed *= LAVA_SPEED_FACTOR
+        return speed
 
     # --- vents (chaos-only teleport) -----------------------------------------
 
@@ -150,37 +163,29 @@ class MovementController:
         """
         room = self._room
         if room.phase is not Phase.PLAYING:
-            raise GameRoomError(
-                code="WRONG_PHASE", message="Vents only work during a running round."
-            )
+            raise GameRoomError(code="WRONG_PHASE", message="Vents gehen nur während der Runde.")
         player = room.players.get(player_id)
         if player is None:
-            raise GameRoomError(code="UNKNOWN_PLAYER", message="Player not in room.")
+            raise GameRoomError(code="UNKNOWN_PLAYER", message="Du bist nicht in diesem Raum.")
         if not player.is_alive:
-            raise GameRoomError(code="PLAYER_ELIMINATED", message="Eliminated players cannot vent.")
+            raise GameRoomError(code="PLAYER_ELIMINATED", message="Geister brauchen keine Vents.")
         if player.team != "chaos_agents":
-            raise GameRoomError(code="NOT_CHAOS_AGENT", message="Only chaos agents can use vents.")
-        # Find source vent: closest vent within reach.
-        source = None
-        best_dist_sq = VENT_INTERACTION_RADIUS * VENT_INTERACTION_RADIUS
-        for v in room.map.vents:
-            dx = player.x - v.x
-            dy = player.y - v.y
-            d2 = dx * dx + dy * dy
-            if d2 <= best_dist_sq:
-                source = v
-                best_dist_sq = d2
-        if source is None:
-            raise GameRoomError(code="NO_VENT_NEARBY", message="No vent in reach.")
+            raise GameRoomError(
+                code="NOT_CHAOS_AGENT", message="Nur Chaos-Agenten passen durch die Vents."
+            )
+        vents = room.layout.vents
+        source = min(
+            vents.values(),
+            key=lambda v: math.dist(v.spot, (player.x, player.y)),
+            default=None,
+        )
+        if source is None or math.dist(source.spot, (player.x, player.y)) > VENT_INTERACTION_RADIUS:
+            raise GameRoomError(code="NO_VENT_NEARBY", message="Hier ist kein Vent.")
         if target_vent_id not in source.connected_to:
             raise GameRoomError(
-                code="VENT_NOT_CONNECTED",
-                message=f"Vent {target_vent_id!r} is not reachable from {source.id!r}.",
+                code="VENT_NOT_CONNECTED", message="Dieser Vent führt nicht dorthin."
             )
-        target = next((v for v in room.map.vents if v.id == target_vent_id), None)
+        target = vents.get(target_vent_id)
         if target is None:
-            raise GameRoomError(
-                code="UNKNOWN_VENT", message=f"Vent {target_vent_id!r} does not exist."
-            )
-        player.x = float(target.x)
-        player.y = float(target.y)
+            raise GameRoomError(code="UNKNOWN_VENT", message="Diesen Vent gibt es nicht.")
+        player.x, player.y = target.spot

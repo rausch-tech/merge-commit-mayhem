@@ -1,7 +1,7 @@
 """Role-leak regression suite.
 
 The Architektur-Nordstern says ``game_state`` MUST NOT contain role/team
-fields — those leak the social-deduction premise. test_personalized_state.py
+fields - those leak the social-deduction premise. test_personalized_state.py
 covers ghost-vs-alive viewer filtering; this file is the catch-all gate.
 For every public-facing payload-building method, for every viewer × phase,
 verify role and team never appear.
@@ -83,7 +83,7 @@ def test_public_state_for_every_viewer_has_no_role_or_team(viewer_index):
 
 
 def test_alive_viewer_does_not_see_ghost_player_in_public_state():
-    """An alive viewer must not see a ghost teammate in the players list —
+    """An alive viewer must not see a ghost teammate in the players list -
     that would leak which player got force-rebooted."""
     room, ids = _started(player_count=6)
     # Eliminate ids[1].
@@ -113,7 +113,7 @@ def test_ghost_viewer_sees_other_ghosts_but_no_role_field():
 
 def test_assigned_tasks_for_only_returns_own_tasks():
     """Every player has 3 assigned tasks (Tier 3.5). The accessor must only
-    return their own — leaking another player's list is a strategic info
+    return their own - leaking another player's list is a strategic info
     disclosure (cover-task patterns differ between release + chaos)."""
     room, ids = _started(player_count=6)
     for pid in ids:
@@ -127,7 +127,7 @@ def test_assigned_tasks_for_only_returns_own_tasks():
 
 
 def test_private_role_for_unknown_player_does_not_leak_other_role():
-    """A request for a non-existent player_id raises NO_ROLE — must not
+    """A request for a non-existent player_id raises NO_ROLE - must not
     fall through to returning some other player's role."""
     from app.game.runtime import GameRoomError
 
@@ -142,7 +142,7 @@ def test_private_role_for_unknown_player_does_not_leak_other_role():
 
 def test_meeting_context_alive_list_has_no_role_or_team():
     """The alive-list in meeting context exists for the voting overlay's
-    discussion fuel — must not include role/team fields."""
+    discussion fuel - must not include role/team fields."""
     room, ids = _started(player_count=6)
     room.phase = Phase.MEETING
     room._snapshot_meeting_context(reporter_id=ids[0], body=None)
@@ -164,7 +164,7 @@ def test_public_state_for_is_json_serialisable():
         state = room.public_state_for(pid)
         text = json.dumps(state)
         # Defensive: the text must not contain "chaos_agents" or
-        # "release_team" — those team strings should never reach the wire
+        # "release_team" - those team strings should never reach the wire
         # in a non-end-screen context.
         assert "chaos_agents" not in text, "team string 'chaos_agents' leaked into public_state_for"
         assert "release_team" not in text, "team string 'release_team' leaked into public_state_for"

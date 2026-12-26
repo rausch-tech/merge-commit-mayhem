@@ -1,4 +1,4 @@
-"""Tier 3.3 — Mini-Game „Server-Racks neu verkabeln".
+"""Tier 3.3 - Mini-Game „Server-Racks neu verkabeln".
 
 Mechanik (Among-Us-Cables im DevOps-Re-Skin): vier farbige Source-Stecker
 links, vier Destination-Buchsen rechts in zufaelliger Reihenfolge. Spieler
@@ -57,7 +57,7 @@ class CablePairing(MiniGamePlugin):
         # silently accept (the client may double-tap before the echo arrives).
         if state["connections"].get(source_id) == dest_id:
             return state
-        # Either side already in use? Reject silently — player must clear the
+        # Either side already in use? Reject silently - player must clear the
         # board with a deliberate mismatch if they want to retry.
         if source_id in state["connections"]:
             return state

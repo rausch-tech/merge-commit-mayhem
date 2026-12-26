@@ -1,10 +1,20 @@
+import itertools
+import math
 import random
+import time
 
 import pytest
 
-from app.game.game_room import MAX_PLAYERS, GameRoom, GameRoomError
+from app.game.game_room import (
+    _COLOR_PALETTE,
+    MAX_PLAYERS,
+    RECONNECT_GRACE_SECONDS,
+    GameRoom,
+    GameRoomError,
+)
 from app.game.models import InputState, Phase
 from app.game.sabotages import NORMAL_SPEED
+from tests.conftest import classic_map
 
 
 def test_first_player_becomes_host():
@@ -88,7 +98,7 @@ def _make_started_room(player_count: int = 4) -> GameRoom:
     """Spawn a started GameRoom with at least MIN_PLAYERS_TO_START players.
 
     Tier 1.5 raised MIN_PLAYERS_TO_START to 4. Tier 2.1's chaos-parity win
-    condition also fires on tick when chaos_alive >= release_alive — with
+    condition also fires on tick when chaos_alive >= release_alive - with
     4 players (1 chaos + 3 release) parity is not triggered at start.
     Bumps any caller-supplied count below 4 silently up to 4. The first
     two ids stay in deterministic join order so callers indexing into them
@@ -98,7 +108,7 @@ def _make_started_room(player_count: int = 4) -> GameRoom:
 
     if player_count < 4:
         player_count = 4
-    room = GameRoom(code="ABCD")
+    room = GameRoom(code="ABCD", **classic_map())
     host = room.add_player("Sven")
     for i in range(player_count - 1):
         room.add_player(f"p{i}")
@@ -257,10 +267,12 @@ def test_public_state_excludes_secrets():
 
 
 def test_private_role_returns_tuple():
+    from app.game.roles import CHAOS_ROLES, RELEASE_ROLES
+
     room = _make_started_room(player_count=2)
     any_id = next(iter(room.players))
     info = room.private_role_for(any_id)
-    assert info.role in {"vibe_coder", "developer"}
+    assert info.role in {*RELEASE_ROLES, *CHAOS_ROLES}
     assert info.team in {"release_team", "chaos_agents"}
     assert info.description
 
@@ -360,7 +372,7 @@ def test_start_after_reset_assigns_new_roles():
 
     assert room.phase is Phase.PLAYING
     second_role_map = {p.id: p.role for p in room.players.values()}
-    # New assignment happened (might by chance equal — allow either; but at least no Nones left).
+    # New assignment happened (might by chance equal - allow either; but at least no Nones left).
     assert all(r is not None for r in second_role_map.values())
 
 
@@ -446,7 +458,7 @@ def test_demo_mode_assigns_vibe_coder_to_solo_player():
 
 
 def test_demo_mode_with_two_players_uses_normal_role_assignment():
-    """Tier 3.5: with 2 players, normal assignment kicks in — exactly one
+    """Tier 3.5: with 2 players, normal assignment kicks in - exactly one
     chaos (any chaos role variant) and one release (any release role)."""
     room = GameRoom(code="DEMO")
     a = room.add_player("Alice")
@@ -510,7 +522,7 @@ def test_mark_reconnected_within_grace_restores():
     room = _make_started_room(player_count=2)
     pid = next(iter(room.players))
     room.mark_disconnected(pid)
-    p = room.mark_reconnected(pid)
+    p = room.mark_reconnected(pid, room.players[pid].rejoin_token)
     assert p.is_connected is True
     assert p.disconnected_at_monotonic is None
 
@@ -524,22 +536,14 @@ def test_mark_reconnected_after_grace_raises():
     # Force disconnect timestamp into the past.
     room.players[pid].disconnected_at_monotonic = time.monotonic() - 60
     with pytest.raises(GameRoomError) as exc:
-        room.mark_reconnected(pid)
+        room.mark_reconnected(pid, room.players[pid].rejoin_token)
     assert exc.value.code == "REJOIN_NOT_AVAILABLE"
 
 
 def test_mark_reconnected_unknown_player_raises():
     room = _make_started_room(player_count=2)
     with pytest.raises(GameRoomError):
-        room.mark_reconnected("nonexistent")
-
-
-def test_mark_reconnected_already_connected_raises():
-    room = _make_started_room(player_count=2)
-    pid = next(iter(room.players))
-    with pytest.raises(GameRoomError) as exc:
-        room.mark_reconnected(pid)
-    assert exc.value.code == "REJOIN_NOT_AVAILABLE"
+        room.mark_reconnected("nonexistent", "x")
 
 
 def test_disconnected_player_input_ignored():
@@ -572,13 +576,16 @@ def test_public_state_includes_isconnected():
         assert p["isConnected"] is True
 
 
-def test_reset_restores_isconnected():
+def test_reset_keeps_disconnected_players_on_the_clock():
+    """A reset must not revive somebody without a socket: they would sit in the
+    lobby forever and keep the room alive."""
     room = _make_started_room(player_count=3)
     pid = next(iter(room.players))
     room.mark_disconnected(pid)
     room.reset_for_new_round()
-    assert room.players[pid].is_connected is True
-    assert room.players[pid].disconnected_at_monotonic is None
+    assert room.players[pid].is_connected is False
+    room.players[pid].disconnected_at_monotonic = time.monotonic() - RECONNECT_GRACE_SECONDS - 1
+    assert room._sweep_disconnected() == [pid]
 
 
 # --- Multi-map: set_map + map_id ----------------------------------------
@@ -586,7 +593,7 @@ def test_reset_restores_isconnected():
 
 def test_new_room_uses_default_map_id():
     room = GameRoom(code="MAPS")
-    assert room.map_id == "default"
+    assert room.map_id == "office_complex"
 
 
 def test_new_room_with_small_map_id_uses_small_map():
@@ -654,3 +661,23 @@ def test_set_map_rejects_unknown_id():
     with pytest.raises(GameRoomError) as exc:
         room.set_map(requesting_player_id=host.id, map_id="ghost-town", registry=registry)
     assert exc.value.code == "UNKNOWN_MAP"
+
+
+def test_all_twelve_colors_are_easy_to_tell_apart():
+    """Distance in OKLab, times 100. Two shades of the same hue are around 5."""
+
+    def oklab(color: str) -> tuple[float, float, float]:
+        channels = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
+        lo = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+        me = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+        sh = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+        return (
+            0.2104542553 * lo + 0.793617785 * me - 0.0040720468 * sh,
+            1.9779984951 * lo - 2.428592205 * me + 0.4505937099 * sh,
+            0.0259040371 * lo + 0.7827717662 * me - 0.808675766 * sh,
+        )
+
+    assert len(_COLOR_PALETTE) == MAX_PLAYERS
+    for a, b in itertools.combinations(_COLOR_PALETTE, 2):
+        assert 100 * math.dist(oklab(a), oklab(b)) > 15, (a, b)

@@ -1,14 +1,23 @@
 import asyncio
+import json
 import logging
+import os
+import time
+import weakref
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from app.game.bots.navigation import nav_for
+from app.game.controllers.social import clean_text
 from app.game.game_map import (
+    DEFAULT_MAP,
     GameMap,
     get_map_registry,
     is_valid_map_id,
@@ -16,17 +25,21 @@ from app.game.game_map import (
 )
 from app.game.game_room import GameRoom, GameRoomError
 from app.game.kinds_registry import get_kinds_registry
-from app.game.metrics_aggregate import aggregate_metrics
-from app.game.models import InputState, Phase
+from app.game.map_layout import layout_for
+from app.game.metrics_aggregate import cached_metrics
+from app.game.models import RUNNING_PHASES, InputState, Phase, Player
+from app.game.room_code import generate_unique
+from app.game.runtime import ChatEntry
 from app.game.sabotages import SABOTAGE_DEFINITIONS
+from app.limits import Address, AddressBook, LoadMeter, TokenBucket, env_int
 from app.protocol import (
     AbortRound,
     AddBot,
     CallEmergencyMeeting,
     CastVote,
+    ChatMessageMsg,
     ErrorMsg,
     GameEndedMsg,
-    GameStateMsg,
     JoinRoom,
     LeaveRoom,
     LobbyStateMsg,
@@ -44,7 +57,10 @@ from app.protocol import (
     ReturnToLobby,
     RoomJoinedMsg,
     SelectMap,
+    SendChat,
+    SendEmote,
     SetPreferredRole,
+    SharedFields,
     SkipVote,
     StartGame,
     TaskHoldStart,
@@ -54,13 +70,54 @@ from app.protocol import (
     UseAbility,
     UseVent,
     VotingResultMsg,
-    envelope,
+    encode,
+    encode_game_state,
     parse_incoming,
 )
-from app.ws import ConnectionManager
+from app.static_files import CROSS_ORIGIN_ISOLATION, REVALIDATE, PrecompressedStaticFiles
+from app.ws import (
+    CLOSE_IDLE,
+    CLOSE_ROOM_CLOSED,
+    CLOSE_SEAT_TAKEN_OVER,
+    CLOSE_TOO_MANY,
+    ClosedByServer,
+    ConnectionManager,
+    Session,
+)
 
 TICK_HZ = 20
 TICK_DT = 1.0 / TICK_HZ
+MAX_TICK_LAG = 0.5
+"""If the loop falls further behind than this (seconds), it drops the missed
+ticks instead of racing to catch up."""
+
+# Limits for a server that anyone can reach.
+MAX_ROOMS = 200
+MAX_BOTS_PER_ROOM = 9
+MAX_NAME_LENGTH = 20
+MAX_ROOM_CODE_LENGTH = 12
+MAX_MESSAGE_CHARS = 8192
+MESSAGES_PER_SECOND = 60.0
+MESSAGE_BURST = 120.0
+# Clicks in the lobby, joins and leaves: each one can go out to a whole room.
+LOBBY_ACTIONS_PER_SECOND = 5.0
+LOBBY_ACTION_BURST = 15.0
+LOBBY_FRAME_INTERVAL = 0.2
+"""A room sends its lobby_state at most this often (seconds)."""
+LOBBY_MAP_REPEAT_SECONDS = 5.0
+"""How long after the first time lobby_state still repeats a map. A client that
+is switching screens can miss frames."""
+IDLE_ROOM_SECONDS = 30 * 60.0
+IDLE_SOCKET_SECONDS = 10 * 60.0
+"""A connection that is in no room. The start page of the 2D client has one, so
+this must not be short."""
+# Behind one address there can be a whole office.
+MAX_SOCKETS_PER_ADDRESS = env_int("MCM_MAX_SOCKETS_PER_ADDRESS", 60)
+MAX_ROOMS_PER_ADDRESS = env_int("MCM_MAX_ROOMS_PER_ADDRESS", 12)
+MAX_RUNNING_ROUNDS = env_int("MCM_MAX_RUNNING_ROUNDS", 25)
+"""Backstop for many starts at once. Usually ``load.overloaded`` says no first."""
+
+EDITOR_SAVE_ENV = "MCM_EDITOR_SAVE"
 
 log = logging.getLogger("mcm")
 
@@ -68,6 +125,27 @@ log = logging.getLogger("mcm")
 class GameRegistry:
     def __init__(self) -> None:
         self._rooms: dict[str, GameRoom] = {}
+        self._opened_by: weakref.WeakKeyDictionary[GameRoom, str] = weakref.WeakKeyDictionary()
+
+    def ensure_can_open(self, address: str) -> None:
+        """Raises if one more room is too much, for everybody or for one address."""
+        if len(self._rooms) >= MAX_ROOMS:
+            raise GameRoomError(
+                code="SERVER_FULL",
+                message="Der Server ist voll. Versuch es in ein paar Minuten nochmal.",
+            )
+        own = sum(self._opened_by.get(room) == address for room in self._rooms.values())
+        if own >= MAX_ROOMS_PER_ADDRESS:
+            raise GameRoomError(
+                code="TOO_MANY_ROOMS",
+                message="Aus eurem Netz sind schon zu viele Räume offen. Tretet einem davon bei.",
+            )
+
+    def open(self, room_code: str, address: str) -> GameRoom:
+        self.ensure_can_open(address)
+        room = self.get_or_create(room_code)
+        self._opened_by[room] = address
+        return room
 
     def get_or_create(self, room_code: str) -> GameRoom:
         code = room_code.upper()
@@ -92,6 +170,13 @@ class GameRegistry:
         if room is not None and room.is_empty():
             del self._rooms[room_code.upper()]
 
+    def drop(self, room: GameRoom) -> None:
+        if self._rooms.get(room.code) is room:
+            del self._rooms[room.code]
+
+    def running_rounds(self) -> int:
+        return sum(r.phase in RUNNING_PHASES for r in self._rooms.values())
+
     def active_rooms(self) -> list[GameRoom]:
         return list(self._rooms.values())
 
@@ -101,6 +186,11 @@ class GameRegistry:
 
 registry = GameRegistry()
 manager = ConnectionManager()
+addresses = AddressBook()
+load = LoadMeter(TICK_DT)
+
+
+# --- frames ------------------------------------------------------------------
 
 
 def _available_maps_payload(registry: dict[str, GameMap] | None = None) -> list[dict[str, str]]:
@@ -109,23 +199,32 @@ def _available_maps_payload(registry: dict[str, GameMap] | None = None) -> list[
     return [{"id": map_id, "name": gm.name} for map_id, gm in sorted(reg.items())]
 
 
-def _lobby_state_msg(room: GameRoom) -> LobbyStateMsg:
-    """Build a LobbyStateMsg with the public lobby snapshot + map listing.
+_map_json: dict[int, tuple[GameMap, str]] = {}
 
-    Includes the active map snapshot so non-host clients re-render the
-    correct geometry after the host swaps maps in the lobby.
-    """
-    snapshot = room.lobby_snapshot()
-    return LobbyStateMsg(
-        **snapshot,
+
+def _json_of_map(game_map: GameMap) -> str:
+    """Serialized once per map. The cache holds the map, so its id stays unique."""
+    hit = _map_json.get(id(game_map))
+    if hit is None:
+        if len(_map_json) >= 32:  # only the editor keeps making new ones
+            _map_json.clear()
+        hit = _map_json[id(game_map)] = (game_map, game_map.model_dump_json(by_alias=True))
+    return hit[1]
+
+
+def _lobby_state_frame(room: GameRoom, *, with_map: bool = True) -> str:
+    """Public lobby snapshot + map listing, and the active map for clients that
+    do not have it yet."""
+    msg = LobbyStateMsg(
+        **room.lobby_snapshot(),
         available_maps=_available_maps_payload(),
         selected_map_id=room.map_id,
-        map=room.map.model_dump(by_alias=True),
     )
+    return encode("lobby_state", msg, _json_of_map(room.map) if with_map else None)
 
 
-def _private_role_msg(room: GameRoom, player_id: str) -> PrivateRoleMsg:
-    """Tier 3.5: build a rich private_role payload — role-card metadata,
+def _private_role_frame(room: GameRoom, player_id: str) -> str:
+    """Tier 3.5: build a rich private_role payload: role-card metadata,
     available sabotages (chaos), assigned task ids + display blobs."""
     info = room.private_role_for(player_id)
     if info.team == "chaos_agents":
@@ -134,7 +233,7 @@ def _private_role_msg(room: GameRoom, player_id: str) -> PrivateRoleMsg:
     else:
         available = []
     assigned = room.assigned_tasks_for(player_id)
-    return PrivateRoleMsg(
+    msg = PrivateRoleMsg(
         role=info.role,
         team=info.team,
         description=info.description,
@@ -150,81 +249,191 @@ def _private_role_msg(room: GameRoom, player_id: str) -> PrivateRoleMsg:
         assigned_task_ids=[t["taskId"] for t in assigned],
         assigned_tasks=assigned,
     )
+    return encode("private_role", msg)
 
 
-def _game_state_msg_for(room: GameRoom, viewer_id: str, base: dict | None = None) -> GameStateMsg:
-    """Per-viewer build of GameStateMsg — alive viewers see only alive players.
+def _game_state_frame(
+    room: GameRoom,
+    viewer_id: str,
+    base: dict | None = None,
+    shared: SharedFields | None = None,
+) -> str:
+    """Per-viewer game_state. The server decides what a viewer may know, see
+    ``GameRoom.public_state_for``. Broadcasts pass the same ``base`` and
+    ``shared`` for every viewer."""
+    base = base if base is not None else room._public_state_base()
+    state = room.public_state_for(viewer_id, base=base)
+    return encode_game_state(state, base, shared if shared is not None else {})
 
-    Spectator-Mode (Tier 2.6): the server is authoritative for hiding ghosts
-    from alive players. There's no all-viewers variant in the broadcast path
-    anymore; ghosts/unknown viewers receive the full roster as a fallback.
 
-    The tick loop passes a shared `base` to avoid re-serializing tasks/
-    sabotages/events/bodies once per socket per tick.
-    """
-    return GameStateMsg.model_validate(room.public_state_for(viewer_id, base=base))
+def _private_state_frame(room: GameRoom, player_id: str) -> str:
+    return encode("private_state", PrivateStateMsg(**room.private_state_for(player_id)))
+
+
+def _game_ended_frame(room: GameRoom) -> str:
+    return encode("game_ended", GameEndedMsg(**room.ended_snapshot()))
+
+
+def _error_frame(code: str, message: str) -> str:
+    return encode("error", ErrorMsg(code=code, message=message))
+
+
+def _chat_frame(entry: ChatEntry) -> str:
+    msg = ChatMessageMsg(
+        seq=entry.seq,
+        player_id=entry.player_id,
+        name=entry.name,
+        color=entry.color,
+        text=entry.text,
+        is_ghost=entry.is_ghost,
+        is_bot=entry.is_bot,
+    )
+    return encode("chat_message", msg)
+
+
+# --- room broadcasts ---------------------------------------------------------
+
+
+def _broadcast_lobby(room: GameRoom, *, at_once: bool = False) -> bool:
+    """Send the lobby to everybody in it, or leave it to the next ticks if the
+    last time was a moment ago. Returns whether it went out."""
+    now = time.monotonic()
+    if not at_once and now - room.lobby_sent_at < LOBBY_FRAME_INTERVAL:
+        room.lobby_dirty = True
+        return False
+    room.lobby_sent_at = now
+    room.lobby_dirty = False
+    frames: dict[bool, str] = {}
+    for session in manager.sessions_in_room(room.code):
+        _send_lobby(room, session, now, frames)
+    return True
+
+
+def _send_lobby(
+    room: GameRoom, session: Session, now: float, frames: dict[bool, str] | None = None
+) -> None:
+    if session.lobby_map is not room.map:
+        session.lobby_map = room.map
+        session.lobby_map_at = now
+    with_map = now - session.lobby_map_at < LOBBY_MAP_REPEAT_SECONDS
+    frames = frames if frames is not None else {}
+    if with_map not in frames:
+        frames[with_map] = _lobby_state_frame(room, with_map=with_map)
+    # Two keys: a frame without the map must not push out one that has it.
+    key = "lobby_state+map" if with_map else "lobby_state"
+    manager.send(session.ws, frames[with_map], replace_key=key)
+
+
+def _show_lobby_again(room: GameRoom) -> None:
+    """After a round. The clients rebuild their lobby, so they get everything."""
+    for session in manager.sessions_in_room(room.code):
+        session.lobby_map = None
+    _broadcast_lobby(room, at_once=True)
+
+
+def _broadcast_state(room: GameRoom) -> None:
+    """Personalized game_state + private_state for every human in the room."""
+    base = room._public_state_base()
+    shared: SharedFields = {}
+    for session in manager.sessions_in_room(room.code):
+        if session.player_id not in room.players:
+            continue
+        frame = _game_state_frame(room, session.player_id, base, shared)
+        manager.send(session.ws, frame, replace_key="game_state")
+        manager.send(
+            session.ws, _private_state_frame(room, session.player_id), replace_key="private_state"
+        )
+
+
+def _flush_room_events(room: GameRoom) -> None:
+    """Forward queued mini-game events (owner only) and chat messages (to the
+    recipients fixed at post time). Runs after every handler and every tick."""
+    for player_id, kind, payload in room.drain_pending_mini_game_events():
+        if kind == "started":
+            frame = encode("mini_game_started", MiniGameStartedMsg(**payload))
+        elif kind == "state":
+            frame = encode("mini_game_state", MiniGameStateMsg(**payload))
+        else:
+            frame = encode("mini_game_completed", MiniGameCompletedMsg(**payload))
+        manager.send_to_player(room.code, player_id, frame)
+    for entry in room.drain_pending_chat():
+        frame = _chat_frame(entry)
+        for player_id in entry.recipient_ids:
+            manager.send_to_player(room.code, player_id, frame)
+
+
+# --- tick loop ---------------------------------------------------------------
+
+
+def _tick_room(room: GameRoom) -> None:
+    """Advance one room and queue its frames. Never touches a socket."""
+    running = room.phase in RUNNING_PHASES
+    swept: list[str] = []
+    now = time.monotonic()
+    if running:
+        room.last_action_at = now
+        room.tick(TICK_DT)
+    else:
+        swept = room._sweep_disconnected()
+    if room.is_empty():
+        registry.drop_if_empty(room.code)
+        return
+    if now - room.last_action_at > IDLE_ROOM_SECONDS:
+        _close_room(room)
+        return
+    if running:
+        _broadcast_state(room)
+    elif swept:
+        _broadcast_room_view(room)
+    if room.lobby_dirty and room.phase is Phase.LOBBY:
+        _broadcast_lobby(room)
+    if room.last_voting_result is not None:
+        manager.broadcast(
+            room.code, encode("voting_result", VotingResultMsg(**room.last_voting_result))
+        )
+        room.last_voting_result = None
+    if room.phase is Phase.ENDED and not room.has_broadcast_end:
+        manager.broadcast(room.code, _game_ended_frame(room))
+        room.has_broadcast_end = True
+    _flush_room_events(room)
+
+
+def _close_room(room: GameRoom) -> None:
+    """Nobody did anything for a long time. Without this, an open browser tab
+    would hold the room for good."""
+    frame = _error_frame(
+        "ROOM_CLOSED", "Hier ist lange nichts passiert, deshalb wurde der Raum geschlossen."
+    )
+    for session in manager.sessions_in_room(room.code):
+        manager.forget(session.ws)
+        manager.close(session.ws, CLOSE_ROOM_CLOSED, frame)
+    registry.drop(room)
 
 
 async def _tick_loop() -> None:
-    try:
-        while True:
-            await asyncio.sleep(TICK_DT)
-            for room in list(registry.active_rooms()):
-                try:
-                    if room.phase is Phase.PLAYING or room.phase is Phase.MEETING:
-                        room.tick(TICK_DT)
-                        if room.is_empty():
-                            registry.drop_if_empty(room.code)
-                            continue
-                        # Per-socket personalized game_state: alive viewers
-                        # only see alive players (ghosts are hidden from them).
-                        # The non-player fields are identical across viewers,
-                        # so we serialize them once per tick and reuse.
-                        base = room._public_state_base()
-                        for session in manager.sessions_in_room(room.code):
-                            await session.ws.send_json(
-                                envelope(
-                                    "game_state",
-                                    _game_state_msg_for(room, session.player_id, base=base),
-                                )
-                            )
-                        # Per-chaos-agent private_state with their take-down
-                        # cooldown. Release-team players don't get this msg
-                        # (avoids cluttering their channel + zero-leak surface).
-                        for session in manager.sessions_in_room(room.code):
-                            player = room.players.get(session.player_id)
-                            if player is None or player.team != "chaos_agents":
-                                continue
-                            await session.ws.send_json(
-                                envelope(
-                                    "private_state",
-                                    PrivateStateMsg(**room.private_state_for(session.player_id)),
-                                )
-                            )
-                    if room.last_voting_result is not None:
-                        await manager.broadcast(
-                            room.code,
-                            envelope("voting_result", VotingResultMsg(**room.last_voting_result)),
-                        )
-                        room.last_voting_result = None
-                    if room.phase is Phase.ENDED and not room.has_broadcast_end:
-                        await manager.broadcast(
-                            room.code,
-                            envelope("game_ended", GameEndedMsg(**room.ended_snapshot())),
-                        )
-                        room.has_broadcast_end = True
-                    # Tier 3.1: forward any mini-game lifecycle events the
-                    # tick produced (cancel via take-down, meeting, or finish).
-                    await _drain_mini_game_events(room)
-                except Exception:
-                    log.exception("tick failed for room %s", room.code)
-    except asyncio.CancelledError:
-        log.info("tick loop cancelled")
-        raise
+    loop = asyncio.get_running_loop()
+    next_tick = last_start = loop.time()
+    while True:
+        next_tick = max(next_tick + TICK_DT, loop.time() - MAX_TICK_LAG)
+        await asyncio.sleep(max(0.0, next_tick - loop.time()))
+        started = loop.time()
+        for room in registry.active_rooms():
+            try:
+                _tick_room(room)
+            except Exception:
+                log.exception("tick failed for room %s", room.code)
+            await asyncio.sleep(0)  # let sockets breathe between rooms
+        # Includes the sockets served in between: they share this one thread.
+        load.record(busy=loop.time() - started, interval=started - last_start)
+        last_start = started
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    for game_map in [DEFAULT_MAP, *get_map_registry().values()]:
+        # Warm the caches, otherwise the first round with bots pays for it with
+        # a single tick of 150 ms and more.
+        nav_for(layout_for(game_map), game_map).warm_up()
     task = asyncio.create_task(_tick_loop())
     try:
         yield
@@ -239,481 +448,191 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
+# --- websocket endpoint --------------------------------------------------------
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket) -> None:
-    await manager.accept(ws)
+    address = addresses.enter(ws.client.host if ws.client else None)
     try:
-        while True:
-            raw = await ws.receive_json()
-            try:
-                msg = parse_incoming(raw)
-            except ValidationError as e:
-                await ws.send_json(envelope("error", ErrorMsg(code="BAD_MESSAGE", message=str(e))))
-                continue
-
-            if isinstance(msg, JoinRoom):
-                await _handle_join(ws, msg)
-            elif isinstance(msg, Rejoin):
-                await _handle_rejoin(ws, msg)
-            elif isinstance(msg, StartGame):
-                await _handle_start(ws, msg)
-            elif isinstance(msg, PlayerInput):
-                await _handle_input(ws, msg)
-            elif isinstance(msg, TaskHoldStart):
-                await _handle_task_hold_start(ws, msg)
-            elif isinstance(msg, TaskHoldStop):
-                await _handle_task_hold_stop(ws, msg)
-            elif isinstance(msg, TriggerSabotage):
-                await _handle_trigger_sabotage(ws, msg)
-            elif isinstance(msg, CallEmergencyMeeting):
-                await _handle_call_emergency_meeting(ws)
-            elif isinstance(msg, CastVote):
-                await _handle_cast_vote(ws, msg)
-            elif isinstance(msg, SkipVote):
-                await _handle_skip_vote(ws)
-            elif isinstance(msg, TriggerTakedown):
-                await _handle_trigger_takedown(ws, msg)
-            elif isinstance(msg, ReportBody):
-                await _handle_report_body(ws, msg)
-            elif isinstance(msg, SelectMap):
-                await _handle_select_map(ws, msg)
-            elif isinstance(msg, ReturnToLobby):
-                await _handle_return_to_lobby(ws)
-            elif isinstance(msg, LeaveRoom):
-                await _handle_leave_room(ws)
-            elif isinstance(msg, AbortRound):
-                await _handle_abort_round(ws)
-            elif isinstance(msg, RepairSabotage):
-                await _handle_repair_sabotage(ws, msg)
-            elif isinstance(msg, UseVent):
-                await _handle_use_vent(ws, msg)
-            elif isinstance(msg, MiniGameInput):
-                await _handle_mini_game_input(ws, msg)
-            elif isinstance(msg, SetPreferredRole):
-                await _handle_set_preferred_role(ws, msg)
-            elif isinstance(msg, UseAbility):
-                await _handle_use_ability(ws)
-            elif isinstance(msg, AddBot):
-                await _handle_add_bot(ws, msg)
-            elif isinstance(msg, RemoveBot):
-                await _handle_remove_bot(ws, msg)
-    except WebSocketDisconnect:
-        pass
+        await _serve(ws, address)
     finally:
-        await _handle_disconnect(ws)
+        addresses.leave(address)
 
 
-async def _handle_join(ws: WebSocket, msg: JoinRoom) -> None:
-    code = msg.payload.room_code.upper()
-    room = registry.get_or_create(code)
+async def _serve(ws: WebSocket, address: Address) -> None:
+    connection = await manager.accept(ws)
+    if address.sockets > MAX_SOCKETS_PER_ADDRESS:
+        message = "Aus eurem Netz sind schon zu viele Verbindungen offen."
+        manager.close(ws, CLOSE_TOO_MANY, _error_frame("TOO_MANY_CONNECTIONS", message))
+    reader = asyncio.create_task(_read_loop(ws, address))
+    writer = asyncio.create_task(connection.pump())
     try:
-        player = room.add_player(msg.payload.player_name)
+        done, _ = await asyncio.wait({reader, writer}, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            error = task.exception()
+            if error is not None and not isinstance(error, (WebSocketDisconnect, ClosedByServer)):
+                log.info("websocket closed: %r", error)
+    finally:
+        # Bookkeeping first: a cancellation during the await must not skip it.
+        manager.drop(ws)
+        _handle_disconnect(ws)
+        reader.cancel()
+        writer.cancel()
+        await asyncio.wait({reader, writer})
+
+
+async def _read_loop(ws: WebSocket, address: Address) -> None:
+    messages = TokenBucket(MESSAGES_PER_SECOND, MESSAGE_BURST)
+    lobby_actions = TokenBucket(LOBBY_ACTIONS_PER_SECOND, LOBBY_ACTION_BURST)
+    while True:
+        try:
+            async with asyncio.timeout(IDLE_SOCKET_SECONDS):
+                event = await ws.receive()
+        except TimeoutError:
+            if manager.session_for(ws) is None:
+                message = "Die Verbindung wurde geschlossen, weil sie nicht gebraucht wird."
+                manager.close(ws, CLOSE_IDLE, _error_frame("IDLE", message))
+            continue
+        if event["type"] == "websocket.disconnect":
+            return
+        # A flooding client is slowed down, not cut off: we just stop reading
+        # from its socket for a moment.
+        await asyncio.sleep(messages.take())
+        if isinstance(_handle_raw(ws, event.get("text"), address), _LOBBY_ACTIONS):
+            await asyncio.sleep(max(lobby_actions.take(), address.actions.take()))
+
+
+def _handle_raw(ws: WebSocket, raw: str | None, address: Address) -> object:
+    """Returns the parsed message, or None if it was none."""
+    if raw is None or len(raw) > MAX_MESSAGE_CHARS:
+        manager.send(ws, _error_frame("MESSAGE_TOO_LARGE", "Diese Nachricht ist zu groß."))
+        return None
+    try:
+        msg = parse_incoming(json.loads(raw))
+    except (ValueError, RecursionError) as exc:  # includes ValidationError, JSONDecodeError
+        manager.send(ws, _error_frame("BAD_MESSAGE", str(exc)[:300]))
+        return None
+    try:
+        if isinstance(msg, JoinRoom):
+            _handle_join(ws, msg, address.key)
+        elif isinstance(msg, Rejoin):
+            _handle_rejoin(ws, msg)
+        elif isinstance(msg, LeaveRoom):
+            _leave_current_room(ws)
+        else:
+            _handle_in_room(ws, msg)
     except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-        # If the room was created empty for this join, clean it up.
-        registry.drop_if_empty(code)
+        manager.send(ws, _error_frame(exc.code, exc.message))
+    except Exception:
+        log.exception("handler for %s failed", msg.type)
+        manager.send(ws, _error_frame("INTERNAL", "Da ist auf dem Server etwas schiefgelaufen."))
+    return msg
+
+
+def _handle_in_room(ws: WebSocket, msg: Any) -> None:
+    session = manager.session_for(ws)
+    room = registry.get(session.room_code) if session is not None else None
+    if session is None or room is None or session.player_id not in room.players:
         return
+    if not isinstance(msg, PlayerInput):
+        room.last_action_at = time.monotonic()
+    try:
+        _HANDLERS[type(msg)](room, session.player_id, msg)
+    finally:
+        _flush_room_events(room)
 
-    manager.register(ws, player.id, code)
-    await ws.send_json(
-        envelope(
-            "room_joined",
-            RoomJoinedMsg(
-                room_code=code,
-                player_id=player.id,
-                is_host=player.is_host,
-                map=room.map.model_dump(by_alias=True),
-            ),
+
+# --- joining and leaving ---------------------------------------------------------
+
+
+def _clean_room_code(raw: str) -> str:
+    code = raw.strip().upper()
+    if not code or len(code) > MAX_ROOM_CODE_LENGTH or not (code.isascii() and code.isalnum()):
+        raise GameRoomError(
+            code="INVALID_ROOM_CODE", message="Der Raumcode besteht nur aus Buchstaben und Zahlen."
         )
-    )
-    await manager.broadcast(code, envelope("lobby_state", _lobby_state_msg(room)))
+    return code
 
 
-async def _handle_rejoin(ws: WebSocket, msg: Rejoin) -> None:
-    code = msg.payload.room_code.upper()
+def _handle_join(ws: WebSocket, msg: JoinRoom, address: str) -> None:
+    code = _clean_room_code(msg.payload.room_code)
+    name = clean_text(msg.payload.player_name)[:MAX_NAME_LENGTH].strip()
+    if not name:
+        raise GameRoomError(code="INVALID_NAME", message="Gib dir bitte einen Namen.")
     room = registry.get(code)
+    session = manager.session_for(ws)
+    if room is not None and session is not None and session.room_code == room.code:
+        # Already in here. Keep the seat, perhaps under another name.
+        player = room.players[session.player_id]
+        if name != player.name:
+            if room.phase is not Phase.LOBBY:
+                raise GameRoomError(
+                    code="WRONG_PHASE", message="Deinen Namen kannst du nur in der Lobby ändern."
+                )
+            room.ensure_name_free(name)
+            player.name = name
+    else:
+        # Everything that can fail comes before giving up the old seat.
+        if room is None:
+            registry.ensure_can_open(address)
+        else:
+            room.ensure_can_join(name)
+        _leave_current_room(ws)
+        room = room or registry.open(code, address)
+        player = room.join(name)
+    room.last_action_at = time.monotonic()
+    session = _attach(ws, room, player)
+    # ENDED: don't pull the others off their endscreen
+    if room.phase is not Phase.LOBBY or not _broadcast_lobby(room):
+        _send_lobby(room, session, time.monotonic())
+
+
+def _handle_rejoin(ws: WebSocket, msg: Rejoin) -> None:
+    room = registry.get(msg.payload.room_code)
     if room is None:
-        await ws.send_json(
-            envelope("error", ErrorMsg(code="REJOIN_NOT_AVAILABLE", message="Room not found."))
-        )
-        return
-    try:
-        player = room.mark_reconnected(msg.payload.player_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-        return
-    manager.register(ws, player.id, code)
-    await ws.send_json(
-        envelope(
-            "room_joined",
-            RoomJoinedMsg(
-                room_code=code,
-                player_id=player.id,
-                is_host=player.is_host,
-                map=room.map.model_dump(by_alias=True),
-            ),
-        )
-    )
+        raise GameRoomError(code="REJOIN_NOT_AVAILABLE", message="Diesen Raum gibt es nicht mehr.")
+    player = room.mark_reconnected(msg.payload.player_id, msg.payload.rejoin_token)
+    owner = manager.session_of(room.code, player.id)
+    if owner is not None:
+        # Without its session the old socket can no longer touch the seat, no
+        # matter how late its end is noticed.
+        manager.forget(owner.ws)
+        if owner.ws is not ws:
+            message = "Du spielst jetzt in einem anderen Fenster weiter."
+            manager.close(owner.ws, CLOSE_SEAT_TAKEN_OVER, _error_frame("SEAT_TAKEN_OVER", message))
+    _leave_current_room(ws)
+    room.last_action_at = time.monotonic()
+    session = _attach(ws, room, player)
     # If they have a role (mid-round), resend it.
     if player.role and player.team:
-        await ws.send_json(envelope("private_role", _private_role_msg(room, player.id)))
-    # Send fresh state — phase-appropriate.
+        manager.send(ws, _private_role_frame(room, player.id))
+    # Send fresh state, phase-appropriate.
     if room.phase is Phase.LOBBY:
-        await ws.send_json(envelope("lobby_state", _lobby_state_msg(room)))
+        if not _broadcast_lobby(room):  # the others see that they are back
+            _send_lobby(room, session, time.monotonic())
     else:
-        await ws.send_json(envelope("game_state", _game_state_msg_for(room, player.id)))
+        manager.send(ws, _game_state_frame(room, player.id), replace_key="game_state")
+    if room.phase is Phase.ENDED:  # they missed the broadcast
+        manager.send(ws, _game_ended_frame(room))
+    for entry in room.social.chat_history_for(player.id):
+        manager.send(ws, _chat_frame(entry))
 
 
-async def _handle_start(ws: WebSocket, msg: StartGame) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.start(requesting_player_id=session.player_id, demo=msg.payload.demo)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-        return
-    # Send private role to each player.
-    for player_id in list(room.players.keys()):
-        await manager.send_to_player(
-            room.code,
-            player_id,
-            envelope("private_role", _private_role_msg(room, player_id)),
-        )
-    # Immediate public state so clients switch to the game view.
-    for s in manager.sessions_in_room(room.code):
-        await s.ws.send_json(envelope("game_state", _game_state_msg_for(room, s.player_id)))
-
-
-async def _handle_input(ws: WebSocket, msg: PlayerInput) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    room.apply_input(
-        session.player_id,
-        InputState(
-            up=msg.payload.up,
-            down=msg.payload.down,
-            left=msg.payload.left,
-            right=msg.payload.right,
-        ),
+def _attach(ws: WebSocket, room: GameRoom, player: Player) -> Session:
+    session = manager.register(ws, player.id, room.code)
+    msg = RoomJoinedMsg(
+        room_code=room.code,
+        player_id=player.id,
+        is_host=player.is_host,
+        rejoin_token=player.rejoin_token,
     )
+    manager.send(ws, encode("room_joined", msg, _json_of_map(room.map)))
+    return session
 
 
-async def _handle_task_hold_start(ws: WebSocket, msg: TaskHoldStart) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.apply_task_hold_start(session.player_id, msg.payload.task_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-    await _drain_mini_game_events(room)
-
-
-async def _handle_task_hold_stop(ws: WebSocket, msg: TaskHoldStop) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    room.apply_task_hold_stop(session.player_id, msg.payload.task_id)
-    await _drain_mini_game_events(room)
-
-
-async def _handle_trigger_sabotage(ws: WebSocket, msg: TriggerSabotage) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.apply_sabotage(session.player_id, msg.payload.sabotage_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-
-
-async def _handle_repair_sabotage(ws: WebSocket, msg: RepairSabotage) -> None:
-    """Tier 2.4: a player at the matching panel clears a live sabotage."""
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.repair_sabotage(session.player_id, msg.payload.sabotage_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-
-
-async def _handle_use_vent(ws: WebSocket, msg: UseVent) -> None:
-    """Tier 2.3: chaos teleports through a vent edge."""
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.use_vent(session.player_id, msg.payload.target_vent_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-
-
-async def _handle_set_preferred_role(ws: WebSocket, msg: SetPreferredRole) -> None:
-    """Tier 3.5: lobby preference. Stored on the player; respected when the
-    next round starts. Broadcast lobby_state so other clients see the choice."""
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    room.set_preferred_role(session.player_id, msg.payload.role)
-    await manager.broadcast(room.code, envelope("lobby_state", _lobby_state_msg(room)))
-
-
-async def _handle_use_ability(ws: WebSocket) -> None:
-    """Tier 3.5: trigger the player's role ability (Coffee Run / Rollback /
-    Standup / Reproduce Bug). Errors are sent back as ErrorMsg."""
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.apply_use_ability(session.player_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-
-
-async def _handle_mini_game_input(ws: WebSocket, msg: MiniGameInput) -> None:
-    """Tier 3.1: forward player action into the active mini-game session."""
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.apply_mini_game_input(session.player_id, msg.payload.action, msg.payload.params)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-    await _drain_mini_game_events(room)
-
-
-async def _drain_mini_game_events(room: GameRoom) -> None:
-    """Forward queued mini-game lifecycle events to the owning sockets.
-
-    Each event is per-player by design — only the player whose mini-game it
-    is receives ``mini_game_started`` / ``state`` / ``completed`` frames. The
-    rest of the room sees the player as ``in_progress`` on the task via the
-    regular game_state broadcast.
-    """
-    events = room.drain_pending_mini_game_events()
-    if not events:
-        return
-    for player_id, kind, payload in events:
-        ws = manager.ws_for_player(room.code, player_id)
-        if ws is None:
-            continue
-        if kind == "started":
-            await ws.send_json(envelope("mini_game_started", MiniGameStartedMsg(**payload)))
-        elif kind == "state":
-            await ws.send_json(envelope("mini_game_state", MiniGameStateMsg(**payload)))
-        elif kind == "completed":
-            await ws.send_json(envelope("mini_game_completed", MiniGameCompletedMsg(**payload)))
-
-
-async def _handle_call_emergency_meeting(ws: WebSocket) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.call_emergency_meeting(requesting_player_id=session.player_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-    await _drain_mini_game_events(room)
-
-
-async def _handle_cast_vote(ws: WebSocket, msg: CastVote) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.cast_vote(voter_id=session.player_id, target_id=msg.payload.target_player_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-
-
-async def _handle_skip_vote(ws: WebSocket) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.skip_vote(voter_id=session.player_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-
-
-async def _handle_trigger_takedown(ws: WebSocket, msg: TriggerTakedown) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.apply_takedown(killer_id=session.player_id, target_id=msg.payload.target_player_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-    await _drain_mini_game_events(room)
-
-
-async def _handle_report_body(ws: WebSocket, msg: ReportBody) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.apply_report_body(reporter_id=session.player_id, body_id=msg.payload.body_id)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-    await _drain_mini_game_events(room)
-
-
-async def _handle_select_map(ws: WebSocket, msg: SelectMap) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    try:
-        room.set_map(
-            requesting_player_id=session.player_id,
-            map_id=msg.payload.map_id,
-            registry=get_map_registry(),
-        )
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-        return
-    await manager.broadcast(room.code, envelope("lobby_state", _lobby_state_msg(room)))
-
-
-async def _handle_add_bot(ws: WebSocket, msg: AddBot) -> None:
-    """Tier 3.9.2: host adds an AI-NPC to the lobby.
-
-    Host-only — non-hosts get NOT_HOST. Bots can only be added in the
-    lobby (BotManager enforces this); after start they're regular
-    Player rows tied into the tick loop.
-    """
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    requester = room.players.get(session.player_id)
-    if requester is None or not requester.is_host:
-        await ws.send_json(
-            envelope("error", ErrorMsg(code="NOT_HOST", message="Only host can add bots."))
-        )
-        return
-    try:
-        room._bots.add_bot(name=msg.payload.name)
-    except GameRoomError as exc:
-        await ws.send_json(envelope("error", ErrorMsg(code=exc.code, message=exc.message)))
-        return
-    await manager.broadcast(room.code, envelope("lobby_state", _lobby_state_msg(room)))
-
-
-async def _handle_remove_bot(ws: WebSocket, msg: RemoveBot) -> None:
-    """Tier 3.9.2: host removes an AI-NPC from the lobby.
-
-    Silently no-op for unknown bot ids so a stale UI click after another
-    host already kicked the same bot doesn't error-toast every viewer.
-    """
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    requester = room.players.get(session.player_id)
-    if requester is None or not requester.is_host:
-        await ws.send_json(
-            envelope("error", ErrorMsg(code="NOT_HOST", message="Only host can remove bots."))
-        )
-        return
-    if room.phase is not Phase.LOBBY:
-        await ws.send_json(
-            envelope(
-                "error",
-                ErrorMsg(code="WRONG_PHASE", message="Bots can only be removed in lobby."),
-            )
-        )
-        return
-    if not room._bots.is_bot(msg.payload.bot_id):
-        return
-    room._bots.remove_bot(msg.payload.bot_id)
-    await manager.broadcast(room.code, envelope("lobby_state", _lobby_state_msg(room)))
-
-
-async def _handle_return_to_lobby(ws: WebSocket) -> None:
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    player = room.players.get(session.player_id)
-    if player is None or not player.is_host:
-        await ws.send_json(
-            envelope("error", ErrorMsg(code="NOT_HOST", message="Only host can reset."))
-        )
-        return
-    if room.phase is not Phase.ENDED:
-        await ws.send_json(
-            envelope(
-                "error",
-                ErrorMsg(code="WRONG_PHASE", message="Only allowed in ENDED phase."),
-            )
-        )
-        return
-    room.reset_for_new_round()
-    await manager.broadcast(
-        room.code,
-        envelope("lobby_state", _lobby_state_msg(room)),
-    )
-
-
-async def _handle_leave_room(ws: WebSocket) -> None:
-    """Player explicitly leaves the room (in-game menu → 'Lobby verlassen').
+def _leave_current_room(ws: WebSocket) -> None:
+    """Player explicitly leaves the room (in-game menu, 'Lobby verlassen').
 
     Differs from _handle_disconnect in two ways: it is intentional, so we do
     not preserve identity for grace-period reconnect; and the WS stays open
@@ -723,88 +642,173 @@ async def _handle_leave_room(ws: WebSocket) -> None:
     if session is None:
         return
     room = registry.get(session.room_code)
-    if room is None:
-        return
-    if session.player_id not in room.players:
-        return
-    room.remove_player(session.player_id)
+    if room is not None and session.player_id in room.players:
+        _remove_from_room(room, session.player_id)
+
+
+def _remove_from_room(room: GameRoom, player_id: str) -> None:
+    room.remove_player(player_id)
     if room.is_empty():
-        registry.drop_if_empty(session.room_code)
+        registry.drop_if_empty(room.code)
         return
+    _broadcast_room_view(room)
+
+
+def _broadcast_room_view(room: GameRoom) -> None:
     if room.phase is Phase.LOBBY:
-        await manager.broadcast(room.code, envelope("lobby_state", _lobby_state_msg(room)))
+        _broadcast_lobby(room)
     else:
-        for s in manager.sessions_in_room(room.code):
-            await s.ws.send_json(envelope("game_state", _game_state_msg_for(room, s.player_id)))
+        _broadcast_state(room)
 
 
-async def _handle_abort_round(ws: WebSocket) -> None:
-    """Host bricht eine laufende Runde ab (in-game menu → 'Runde beenden').
-
-    Erlaubt nur in PLAYING/MEETING und nur dem Host. Setzt den Raum direkt
-    zurück in die Lobby — kein Endscreen, weil die Rollen-Reveal bei einem
-    bewussten Host-Abbruch unangebracht ist.
-    """
-    session = manager.session_for(ws)
-    if session is None:
-        return
-    room = registry.get(session.room_code)
-    if room is None:
-        return
-    player = room.players.get(session.player_id)
-    if player is None or not player.is_host:
-        await ws.send_json(
-            envelope("error", ErrorMsg(code="NOT_HOST", message="Only host can abort the round."))
-        )
-        return
-    if room.phase not in (Phase.PLAYING, Phase.MEETING):
-        await ws.send_json(
-            envelope(
-                "error",
-                ErrorMsg(code="WRONG_PHASE", message="Can only abort a running round."),
-            )
-        )
-        return
-    room.reset_for_new_round()
-    await manager.broadcast(
-        room.code,
-        envelope("lobby_state", _lobby_state_msg(room)),
-    )
-
-
-async def _handle_disconnect(ws: WebSocket) -> None:
+def _handle_disconnect(ws: WebSocket) -> None:
     session = manager.forget(ws)
     if session is None:
         return
     room = registry.get(session.room_code)
     if room is None:
         return
-    player = room.players.get(session.player_id)
-    if player is None:
+    if session.player_id not in room.players:
         return
+    # The seat stays for the grace period, in every phase.
+    room.mark_disconnected(session.player_id)
+    _broadcast_room_view(room)
 
-    if room.phase in (Phase.PLAYING, Phase.MEETING) and player.role and player.team:
-        # Mid-round disconnect — preserve identity for grace period.
-        room.mark_disconnected(session.player_id)
-        # Broadcast updated state so others see them as disconnected.
-        for s in manager.sessions_in_room(room.code):
-            await s.ws.send_json(envelope("game_state", _game_state_msg_for(room, s.player_id)))
-    else:
-        # Lobby/Ended — fully remove.
-        room.remove_player(session.player_id)
-        if room.is_empty():
-            registry.drop_if_empty(session.room_code)
-            return
-        if room.phase is Phase.LOBBY:
-            await manager.broadcast(room.code, envelope("lobby_state", _lobby_state_msg(room)))
-        else:
-            for s in manager.sessions_in_room(room.code):
-                await s.ws.send_json(envelope("game_state", _game_state_msg_for(room, s.player_id)))
+
+# --- in-room handlers --------------------------------------------------------------
+#
+# Each one gets (room, player_id, msg). A GameRoomError travels up to
+# ``_handle_raw`` and becomes an error frame for the sender.
+
+
+def _require_host(room: GameRoom, player_id: str, message: str) -> None:
+    if not room.players[player_id].is_host:
+        raise GameRoomError(code="NOT_HOST", message=message)
+
+
+def _handle_start(room: GameRoom, player_id: str, msg: StartGame) -> None:
+    if load.overloaded or registry.running_rounds() >= MAX_RUNNING_ROUNDS:
+        # One more would slow down everybody who is already playing.
+        raise GameRoomError(
+            code="SERVER_BUSY",
+            message="Gerade laufen zu viele Runden. Versuch es in ein paar Minuten nochmal.",
+        )
+    room.start(requesting_player_id=player_id, demo=msg.payload.demo)
+    room.lobby_dirty = False
+    for session in manager.sessions_in_room(room.code):
+        manager.send(session.ws, _private_role_frame(room, session.player_id))
+    # Immediate public state so clients switch to the game view.
+    _broadcast_state(room)
+
+
+def _handle_input(room: GameRoom, player_id: str, msg: PlayerInput) -> None:
+    p = msg.payload
+    room.apply_input(player_id, InputState(up=p.up, down=p.down, left=p.left, right=p.right))
+
+
+def _handle_mini_game_input(room: GameRoom, player_id: str, msg: MiniGameInput) -> None:
+    room.apply_mini_game_input(player_id, msg.payload.action, msg.payload.params)
+
+
+def _handle_select_map(room: GameRoom, player_id: str, msg: SelectMap) -> None:
+    room.set_map(
+        requesting_player_id=player_id, map_id=msg.payload.map_id, registry=get_map_registry()
+    )
+    _broadcast_lobby(room)
+
+
+def _handle_set_preferred_role(room: GameRoom, player_id: str, msg: SetPreferredRole) -> None:
+    """Tier 3.5: lobby preference, respected when the next round starts."""
+    changed = room.set_preferred_role(player_id, msg.payload.role)
+    if changed and room.phase is Phase.LOBBY:
+        _broadcast_lobby(room)
+
+
+def _handle_add_bot(room: GameRoom, player_id: str, msg: AddBot) -> None:
+    """Tier 3.9.2: host adds an AI-NPC to the lobby. BotManager enforces the
+    phase; after start bots are regular Player rows tied into the tick loop."""
+    _require_host(room, player_id, "Nur der Host kann Bots hinzufügen.")
+    if len(room._bots.bot_ids()) >= MAX_BOTS_PER_ROOM:
+        raise GameRoomError(
+            code="TOO_MANY_BOTS", message=f"Mehr als {MAX_BOTS_PER_ROOM} Bots passen nicht rein."
+        )
+    name = clean_text(msg.payload.name or "")[:MAX_NAME_LENGTH].strip()
+    room._bots.add_bot(name=name or None)
+    _broadcast_lobby(room)
+
+
+def _handle_remove_bot(room: GameRoom, player_id: str, msg: RemoveBot) -> None:
+    """Silently no-op for unknown bot ids so a stale UI click after another
+    host already kicked the same bot doesn't error-toast every viewer."""
+    _require_host(room, player_id, "Nur der Host kann Bots entfernen.")
+    if room.phase is not Phase.LOBBY:
+        raise GameRoomError(code="WRONG_PHASE", message="Bots gehen nur in der Lobby raus.")
+    if not room._bots.is_bot(msg.payload.bot_id):
+        return
+    room._bots.remove_bot(msg.payload.bot_id)
+    _broadcast_lobby(room)
+
+
+def _handle_return_to_lobby(room: GameRoom, player_id: str, msg: ReturnToLobby) -> None:
+    _require_host(room, player_id, "Nur der Host kann zurück in die Lobby.")
+    if room.phase is not Phase.ENDED:
+        raise GameRoomError(code="WRONG_PHASE", message="Das geht erst nach dem Rundenende.")
+    room.reset_for_new_round()
+    _show_lobby_again(room)
+
+
+def _handle_abort_round(room: GameRoom, player_id: str, msg: AbortRound) -> None:
+    """Host aborts a running round. Straight back to the lobby without an
+    endscreen: revealing the roles would be out of place here."""
+    _require_host(room, player_id, "Nur der Host kann die Runde abbrechen.")
+    if room.phase not in RUNNING_PHASES:
+        raise GameRoomError(code="WRONG_PHASE", message="Gerade läuft keine Runde.")
+    room.reset_for_new_round()
+    _show_lobby_again(room)
+
+
+_LOBBY_ACTIONS = (
+    JoinRoom,
+    Rejoin,
+    LeaveRoom,
+    StartGame,
+    SelectMap,
+    SetPreferredRole,
+    AddBot,
+    RemoveBot,
+    ReturnToLobby,
+    AbortRound,
+)
+
+_HANDLERS: dict[type, Callable[[GameRoom, str, Any], object]] = {
+    StartGame: _handle_start,
+    PlayerInput: _handle_input,
+    TaskHoldStart: lambda room, pid, m: room.apply_task_hold_start(pid, m.payload.task_id),
+    TaskHoldStop: lambda room, pid, m: room.apply_task_hold_stop(pid, m.payload.task_id),
+    TriggerSabotage: lambda room, pid, m: room.apply_sabotage(pid, m.payload.sabotage_id),
+    RepairSabotage: lambda room, pid, m: room.repair_sabotage(pid, m.payload.sabotage_id),
+    UseVent: lambda room, pid, m: room.use_vent(pid, m.payload.target_vent_id),
+    UseAbility: lambda room, pid, m: room.apply_use_ability(pid),
+    MiniGameInput: _handle_mini_game_input,
+    CallEmergencyMeeting: lambda room, pid, m: room.call_emergency_meeting(pid),
+    CastVote: lambda room, pid, m: room.cast_vote(pid, m.payload.target_player_id),
+    SkipVote: lambda room, pid, m: room.skip_vote(pid),
+    TriggerTakedown: lambda room, pid, m: room.apply_takedown(pid, m.payload.target_player_id),
+    ReportBody: lambda room, pid, m: room.apply_report_body(pid, m.payload.body_id),
+    SendChat: lambda room, pid, m: room.post_chat(pid, m.payload.text),
+    SendEmote: lambda room, pid, m: room.send_emote(pid, m.payload.emote),
+    SelectMap: _handle_select_map,
+    SetPreferredRole: _handle_set_preferred_role,
+    AddBot: _handle_add_bot,
+    RemoveBot: _handle_remove_bot,
+    ReturnToLobby: _handle_return_to_lobby,
+    AbortRound: _handle_abort_round,
+}
 
 
 # Static frontend.
 # Mount assets under /static (NOT /) so the mount never catches WebSocket
-# scopes — otherwise a stray ws:// to anything other than /ws would crash
+# scopes, otherwise a stray ws:// to anything other than /ws would crash
 # StaticFiles with AssertionError. The root path is served explicitly below.
 _static_dir = Path(__file__).parent.parent / "static"
 _images_dir = Path(__file__).parent.parent / "images"
@@ -813,8 +817,7 @@ _sounds_dir = Path(__file__).parent.parent / "sounds"
 # consumes the same .glb/.gltf files the Godot client uses, so editor and
 # game stay visually in lock-step. Mount as /assets/3d/.
 _godot_3d_assets_dir = Path(__file__).parent.parent / "godot-3d" / "assets"
-# Godot Web-Export landet unter godot-3d/exports/ (gitignored, ~37 MB WASM).
-# Wenn ein Build vorliegt, mounten wir ihn unter /godot/. Build via
+# Godot web export (gitignored, ~37 MB WASM). Built by
 # scripts/godot-web-export.sh.
 _godot_export_dir = Path(__file__).parent.parent / "godot-3d" / "exports"
 if _images_dir.exists():
@@ -824,24 +827,47 @@ if _sounds_dir.exists():
 if _godot_3d_assets_dir.exists():
     app.mount("/assets/3d", StaticFiles(directory=_godot_3d_assets_dir), name="godot_3d_assets")
 if (_godot_export_dir / "index.html").exists():
-    # html=True liefert index.html bei Anfragen auf "/godot/".
-    app.mount("/godot", StaticFiles(directory=_godot_export_dir, html=True), name="godot_web")
-app.mount("/static", StaticFiles(directory=_static_dir), name="static")
+    app.mount(
+        "/godot",
+        PrecompressedStaticFiles(
+            directory=_godot_export_dir, html=True, headers=REVALIDATE | CROSS_ORIGIN_ISOLATION
+        ),
+        name="godot_web",
+    )
+else:
+    log.warning("no Godot web export in %s, /godot/ redirects to /play", _godot_export_dir)
+
+    @app.get("/godot")
+    @app.get("/godot/")
+    async def godot_missing(request: Request) -> RedirectResponse:
+        query = f"?{request.url.query}" if request.url.query else ""
+        return RedirectResponse(f"/play{query}")
 
 
-# Godot 4.x Web-Export braucht SharedArrayBuffer (Threading). Browser
-# erlauben SharedArrayBuffer nur in cross-origin-isolated Kontexten — d.h.
-# Response muss COOP=same-origin und COEP=require-corp setzen. StaticFiles
-# setzt das nicht von alleine. Middleware schaltet die Headers nur fuer
-# /godot/-Pfade an, sonst wuerden andere Mounts (CDN-Three.js fuer den
-# Editor!) blockiert.
-@app.middleware("http")
-async def godot_web_cross_origin_isolation(request, call_next):
-    response = await call_next(request)
-    if request.url.path.startswith("/godot"):
-        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
-        response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
-    return response
+app.mount(
+    "/static", PrecompressedStaticFiles(directory=_static_dir, headers=REVALIDATE), name="static"
+)
+
+
+@app.get("/healthz")
+async def healthz() -> dict[str, object]:
+    """``tickMs`` of the 50 ms budget are used per tick, ``tickLagMs`` is how much
+    later than planned ticks come. Both averaged over about two seconds."""
+    return {
+        "status": "ok",
+        "rooms": len(registry.active_rooms()),
+        "runningRounds": registry.running_rounds(),
+        "tickMs": round(load.busy_seconds * 1000, 1),
+        "tickLagMs": round(load.lag_seconds * 1000, 1),
+        "acceptsRounds": not load.overloaded and registry.running_rounds() < MAX_RUNNING_ROUNDS,
+    }
+
+
+@app.get("/api/rooms/new")
+async def api_new_room() -> dict[str, str]:
+    """A free code for an invite link. Nothing is reserved, the room comes into
+    being with the first join."""
+    return {"roomCode": generate_unique(registry.known_codes())}
 
 
 @app.get("/")
@@ -858,7 +884,7 @@ async def play_page() -> FileResponse:
 async def editor_page() -> FileResponse:
     """Serve the standalone map-editor page.
 
-    The editor is a pure client-side tool — it only consumes/produces JSON
+    The editor is a pure client-side tool - it only consumes/produces JSON
     files conforming to ``docs/maps.md``. No editor-specific server state.
     """
     return FileResponse(_static_dir / "editor" / "editor.html")
@@ -873,14 +899,10 @@ async def spielprinzip_page() -> FileResponse:
 
 # --- Map storage HTTP API --------------------------------------------------
 #
-# The /editor needs a way to save designed maps directly into the live
-# registry so a host can pick a freshly-edited map in the lobby without a
-# git push + redeploy cycle. The save is **ephemeral** — the maps/
-# directory belongs to the deployed snapshot and gets overwritten on the
-# next deploy. Designers still download JSON + commit for permanence.
-#
-# Intentionally no auth: this is an internal tool on a non-public URL, and
-# all writes go through Pydantic validation + filename sanitisation.
+# The /editor can save maps directly into the live registry so a host can pick
+# a freshly edited map without a redeploy. There is no login, so writing is off
+# unless MCM_EDITOR_SAVE=1 is set (local design sessions). The save is
+# **ephemeral** on a container anyway: designers download the JSON and commit.
 
 
 @app.get("/api/maps")
@@ -893,7 +915,7 @@ async def api_list_maps() -> dict[str, list[dict[str, str]]]:
 async def api_list_kinds() -> dict[str, object]:
     """Return the full ``maps/kinds.json`` registry (incl. ``_meta``).
 
-    Single source of truth for MapObject kinds — Editor, browser-renderer,
+    Single source of truth for MapObject kinds - Editor, browser-renderer,
     and Godot all read this. Server-side, it backs the ``MapObject.kind``
     Pydantic-validator that rejects unknown kinds at load-time.
 
@@ -907,7 +929,7 @@ async def api_list_kinds() -> dict[str, object]:
 
 
 @app.get("/api/metrics")
-async def api_metrics(since: str | None = None) -> dict[str, object]:
+def api_metrics(since: str | None = None) -> dict[str, object]:
     """Aggregate per-round balancing metrics (Tier 3.7.6 JSONL export).
 
     Reads every ``<YYYY-MM-DD>.jsonl`` file under ``MCM_METRICS_DIR`` and
@@ -915,7 +937,7 @@ async def api_metrics(since: str | None = None) -> dict[str, object]:
     totals etc. Pass ``?since=YYYY-MM-DD`` to limit the window.
 
     Returns ``metricsAvailable=False`` when ``MCM_METRICS_DIR`` is unset
-    on the deploy — the endpoint stays well-shaped so the caller doesn't
+    on the deploy - the endpoint stays well-shaped so the caller doesn't
     need to special-case that.
     """
     since_date = None
@@ -926,7 +948,7 @@ async def api_metrics(since: str | None = None) -> dict[str, object]:
             since_date = date.fromisoformat(since)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="since must be YYYY-MM-DD") from exc
-    return aggregate_metrics(since=since_date)
+    return cached_metrics(since_date)
 
 
 @app.get("/api/maps/{map_id}")
@@ -941,19 +963,30 @@ async def api_get_map(map_id: str) -> dict[str, object]:
 
 
 @app.put("/api/maps/{map_id}")
-async def api_save_map(map_id: str, payload: dict[str, object]) -> dict[str, object]:
+async def api_save_map(map_id: str, request: Request) -> dict[str, object]:
     """Validate and persist a map JSON. Reloads the registry so the next
     room creation can select it. Returns the parsed map for confirmation.
     """
+    # Checked before touching the body, so nobody can make us buffer one.
+    if os.environ.get(EDITOR_SAVE_ENV) != "1":
+        raise HTTPException(
+            status_code=403,
+            detail="Speichern ist auf diesem Server abgeschaltet. "
+            "Lade die Map als JSON herunter und committe sie ins Repo.",
+        )
     if not is_valid_map_id(map_id):
         raise HTTPException(
             status_code=400,
             detail="invalid map id (must match [a-z0-9][a-z0-9_-]{0,39})",
         )
     try:
+        payload = await request.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="invalid JSON") from exc
+    try:
         parsed = save_map(map_id, payload)
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        raise HTTPException(status_code=422, detail=exc.errors(include_context=False)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {

@@ -234,6 +234,7 @@ def test_repair_deployment_raises_pipeline_clamped_at_100():
 def test_parallel_workers_first_finisher_wins():
     room, ids = _room_with_players(2)
     a, b = ids[0], ids[1]
+    room.players[a].role = room.players[b].role = "developer"  # same speed
     tx, ty = room.task_position("review_pr")
     _place_on(room, a, tx, ty)
     _place_on(room, b, tx + 5, ty)

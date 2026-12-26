@@ -1,4 +1,4 @@
-"""Tasks controller — hold-E flow, per-tick progress, rewards.
+"""Tasks controller: hold-E flow, per-tick progress, rewards.
 
 Owns the task interaction logic (hold-start / hold-stop), the per-tick
 progress loop, the reward + cooldown step, the personal-task allocation
@@ -7,15 +7,18 @@ done at round start, and the small coffee-splash side-effect that the
 methods on ``GameRoom``.
 
 Public surface:
-    - hold_start(player_id, task_id) — WS-facing: begin task work
-    - hold_stop(player_id, task_id) — WS-facing: stop / cancel mini-game
-    - tick(dt) — per-tick: cooldowns + progress + rewards
-    - apply_reward(definition, completed_by) — used by the mini-game
+    - hold_start(player_id, task_id): WS-facing: begin task work
+    - hold_stop(player_id, task_id): WS-facing: stop / cancel mini-game
+    - tick(dt): per-tick: cooldowns + progress + rewards
+    - apply_reward(definition, completed_by): used by the mini-game
       controller when a session completes successfully
-    - allocate_personal(rng) — called at round start to fill
+    - finish(player_id, task): a task is done, for hold-E, mini-games and bots
+    - credit_hidden_work(): called when all deaths become public
+    - release_gain(definition): progress reward scaled to the team size
+    - allocate_personal(rng): called at round start to fill
       ``Player.assigned_task_ids``
-    - apply_incidents_delta(delta) — clamp helper used by sabotages too
-    - assigned_tasks_for(player_id) — wire-shaped dict list for the
+    - apply_incidents_delta(delta): clamp helper used by sabotages too
+    - assigned_tasks_for(player_id): wire-shaped dict list for the
       private_role payload
 """
 
@@ -23,6 +26,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from app.game.balance import (
+    FULL_MAP_SUPPLY,
+    FULL_REWARD_RELEASE_TEAM,
+    REWARD_SUPPLY_EXPONENT,
+    REWARD_TEAM_EXPONENT,
+)
 from app.game.models import Phase
 from app.game.roles import role_by_id, task_speed_multiplier
 from app.game.runtime import GameRoomError, TaskRuntime
@@ -40,27 +49,32 @@ if TYPE_CHECKING:
 class TasksController:
     def __init__(self, room: GameRoom) -> None:
         self._room = room
+        # Work of ghosts whose death nobody knows about yet, see finish().
+        self._hidden_work: list[TaskDefinition] = []
+        self._hidden_cooldowns: dict[tuple[str, str], float] = {}
 
     # --- public API ----------------------------------------------------------
 
     def hold_start(self, player_id: str, task_id: str) -> None:
         room = self._room
         if room.phase is not Phase.PLAYING:
-            raise GameRoomError(code="WRONG_PHASE", message="Tasks only during playing.")
-        # Tier 2.5: Slack-Down — release team can't see or progress tasks.
+            raise GameRoomError(code="WRONG_PHASE", message="Tasks gehen nur während der Runde.")
+        # Tier 2.5: Slack-Down - release team can't see or progress tasks.
         if room.comms_down:
-            raise GameRoomError(code="COMMS_DOWN", message="Slack ist down — keine Tasks.")
-        # Ghosts may complete tasks — they help the release-team win.
+            raise GameRoomError(
+                code="COMMS_DOWN", message="Slack ist down. Gerade gehen keine Tasks."
+            )
+        # Ghosts may complete tasks - they help the release-team win.
         player = room.players.get(player_id)
         if player is None:
-            raise GameRoomError(code="UNKNOWN_PLAYER", message="Player not in room.")
+            raise GameRoomError(code="UNKNOWN_PLAYER", message="Du bist nicht in diesem Raum.")
         task = room.tasks.get(task_id)
         if task is None:
-            raise GameRoomError(code="UNKNOWN_TASK", message=f"Unknown task {task_id!r}.")
-        if task.status == "cooldown":
-            raise GameRoomError(code="TASK_ON_COOLDOWN", message="Task in cooldown.")
+            raise GameRoomError(code="UNKNOWN_TASK", message="Diesen Task gibt es nicht.")
+        if task.status == "cooldown" or (player_id, task_id) in self._hidden_cooldowns:
+            raise GameRoomError(code="TASK_ON_COOLDOWN", message="Hier ist gerade nichts zu tun.")
         if not self._in_range(player_id, task):
-            raise GameRoomError(code="TASK_TOO_FAR", message="Too far from task.")
+            raise GameRoomError(code="TASK_TOO_FAR", message="Geh näher an den Task.")
         # Tier 3.1: when the task has an associated mini-game, switch into the
         # mini-game flow instead of starting hold-E progress. Hold-E remains
         # the default for tasks without mini_game set.
@@ -68,7 +82,7 @@ class TasksController:
             if player_id in room.active_mini_games:
                 raise GameRoomError(
                     code="MINI_GAME_ALREADY_ACTIVE",
-                    message="Finish the current mini-game first.",
+                    message="Bring erst das laufende Mini-Game zu Ende.",
                 )
             room._mini_games.start(player_id, task_id, task.definition.mini_game)
             return
@@ -92,6 +106,11 @@ class TasksController:
 
     def tick(self, dt: float) -> None:
         room = self._room
+        for key, left in list(self._hidden_cooldowns.items()):
+            if left - dt <= 0:
+                del self._hidden_cooldowns[key]
+            else:
+                self._hidden_cooldowns[key] = left - dt
         for task in room.tasks.values():
             if task.status == "cooldown":
                 task.cooldown_remaining -= dt
@@ -117,28 +136,86 @@ class TasksController:
                         finishers.append(pid)
                     else:
                         still_progressing[pid] = new_progress
-                if finishers:
-                    # Deterministic tiebreak: lexicographically smallest player id.
-                    winner_pid = sorted(finishers)[0]
-                    self.apply_reward(task.definition, completed_by=winner_pid)
-                    room.completed_tasks_by_player[winner_pid] = (
-                        room.completed_tasks_by_player.get(winner_pid, 0) + 1
-                    )
-                    room._emit_event("info", f"{task.definition.title} erledigt.")
-                    task.per_player_progress = {}
-                    task.status = "cooldown"
-                    task.cooldown_remaining = TASK_RESPAWN_COOLDOWN
-                else:
-                    task.per_player_progress = still_progressing
-                    if not still_progressing:
-                        task.status = "available"
+                task.per_player_progress = still_progressing
+                # Deterministic tiebreak: lexicographically smallest player id.
+                # Hidden ghosts finish on the side and do not compete.
+                for pid in sorted(finishers, key=lambda p: (not self._is_hidden_ghost(p), p)):
+                    self.finish(pid, task, announce=True)
+                    if task.status == "cooldown":
+                        break
+                if task.status == "in_progress" and not task.per_player_progress:
+                    task.status = "available"
+
+    def finish(self, player_id: str, task: TaskRuntime, *, announce: bool = False) -> None:
+        """The task is done: count it, reward it, start the cooldown.
+
+        Except for a ghost whose death is not public yet. A terminal going on
+        cooldown in front of an empty chair, or progress out of nowhere, would
+        prove a kill. That work gets a cooldown only its ghost sees and is
+        credited in ``begin_meeting``, where all deaths become public."""
+        room = self._room
+        room.completed_tasks_by_player[player_id] = (
+            room.completed_tasks_by_player.get(player_id, 0) + 1
+        )
+        if self._is_hidden_ghost(player_id):
+            self._hidden_work.append(task.definition)
+            self._hidden_cooldowns[player_id, task.definition.id] = TASK_RESPAWN_COOLDOWN
+            task.per_player_progress.pop(player_id, None)
+            return
+        self.apply_reward(task.definition, completed_by=player_id)
+        if announce:
+            room._emit_event("info", f"{task.definition.title} erledigt.")
+        task.per_player_progress = {}
+        task.status = "cooldown"
+        task.cooldown_remaining = TASK_RESPAWN_COOLDOWN
+
+    # --- hidden work of undiscovered ghosts ------------------------------------
+
+    def credit_hidden_work(self) -> None:
+        for definition in self._hidden_work:
+            self.apply_reward(definition)
+        self.reset_hidden_work()
+
+    def reset_hidden_work(self) -> None:
+        self._hidden_work = []
+        self._hidden_cooldowns = {}
+
+    def forget_player(self, player_id: str) -> None:
+        """Their finished work stays, the team earned it."""
+        for key in [k for k in self._hidden_cooldowns if k[0] == player_id]:
+            del self._hidden_cooldowns[key]
+
+    def with_hidden_cooldowns(self, ghost_id: str, rows: list[dict]) -> list[dict]:
+        """``game_state.tasks`` for a ghost, including its own cooldowns.
+        Returns ``rows`` itself if there are none."""
+        own = {
+            task_id: left
+            for (pid, task_id), left in self._hidden_cooldowns.items()
+            if pid == ghost_id
+        }
+        if not own:
+            return rows
+        return [
+            {
+                **row,
+                "status": "cooldown",
+                "progress": 0.0,
+                "cooldownRemaining": round(max(own[row["id"]], row["cooldownRemaining"]), 2),
+            }
+            if row["id"] in own
+            else row
+            for row in rows
+        ]
+
+    def _is_hidden_ghost(self, player_id: str) -> bool:
+        player = self._room.players.get(player_id)
+        return player is not None and not player.is_alive and self._room.is_known_alive(player_id)
 
     def apply_reward(self, definition: TaskDefinition, completed_by: str | None = None) -> None:
         room = self._room
         if definition.release_progress_reward:
-            room.release_progress = min(
-                100, room.release_progress + definition.release_progress_reward
-            )
+            gain = self.release_gain(definition)
+            room.release_progress = min(100, room.release_progress + gain)
         if definition.pipeline_stability_reward:
             room.pipeline_stability = min(
                 100, room.pipeline_stability + definition.pipeline_stability_reward
@@ -154,6 +231,17 @@ class TasksController:
         if definition.incidents_change:
             room._apply_incidents_delta(definition.incidents_change)
 
+    def release_gain(self, definition: TaskDefinition) -> int:
+        """Release progress for this task, scaled to the size of the release
+        team (the dead still count, so it leaks nothing) and to how many such
+        tasks the map offers. Never more than the full reward."""
+        reward = definition.release_progress_reward
+        team = sum(1 for p in self._room.players.values() if p.team == "release_team")
+        supply = sum(t.definition.release_progress_reward for t in self._room.tasks.values())
+        scale = (FULL_REWARD_RELEASE_TEAM / max(1, team)) ** REWARD_TEAM_EXPONENT
+        scale *= (FULL_MAP_SUPPLY / max(1, supply)) ** REWARD_SUPPLY_EXPONENT
+        return max(1, round(reward * min(1.0, scale)))
+
     def splash_coffee(self, source_player_id: str, amount: float, radius: float) -> None:
         """Public alias for the per-tile splash. Used by the Coffee-Run
         ability (apply_use_ability) and the refill_coffee reward path."""
@@ -163,11 +251,11 @@ class TasksController:
         """Pick 3 task ids per player. Release players favour their role's
         strength categories; chaos players get a plausible cover-persona
         list. Stored on Player.assigned_task_ids for the wire."""
-        all_task_ids = [t.id for t in TASK_DEFINITIONS]
+        on_map = [t for t in TASK_DEFINITIONS if t.id in self._room.tasks]
         for player in self._room.players.values():
             rd = role_by_id(player.role)
-            strong_pool = [t.id for t in TASK_DEFINITIONS if t.category in rd.strength_categories]
-            other_pool = [t.id for t in TASK_DEFINITIONS if t.id not in strong_pool]
+            strong_pool = [t.id for t in on_map if t.category in rd.strength_categories]
+            other_pool = [t.id for t in on_map if t.id not in strong_pool]
             picks: list[str] = []
             shuffled_strong = list(strong_pool)
             rng.shuffle(shuffled_strong)
@@ -182,10 +270,6 @@ class TasksController:
                     break
                 if tid not in picks:
                     picks.append(tid)
-            # Defensive: if a role somehow has zero strengths AND zero others
-            # (impossible today), fall back to all_task_ids.
-            if not picks:
-                picks = list(all_task_ids[:3])
             player.assigned_task_ids = picks[:3]
 
     def assigned_for(self, player_id: str) -> list[dict]:
@@ -206,7 +290,7 @@ class TasksController:
                 {
                     "taskId": tid,
                     "title": td.title,
-                    "room": td.room,
+                    "room": self._room.layout.task_rooms.get(tid, td.room),
                     "category": td.category,
                     "isFake": is_chaos,
                 }

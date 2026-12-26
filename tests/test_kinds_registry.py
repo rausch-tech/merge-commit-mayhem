@@ -10,7 +10,7 @@ Three layers:
 3. The ``GET /api/kinds`` endpoint: serves the full registry verbatim.
 
 Plus a smoke that all maps in the production ``maps/`` directory still
-load — a regression of the registered set would surface immediately.
+load - a regression of the registered set would surface immediately.
 """
 
 import json
@@ -34,7 +34,7 @@ def tmp_kinds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Redirect the kinds registry to a tmp file + reset the cache.
 
     On teardown explicitly clears ``_KINDS_CACHE`` again so subsequent
-    tests don't see this fixture's tmp registry — the production file
+    tests don't see this fixture's tmp registry - the production file
     is reloaded on the next lookup.
     """
     target = tmp_path / "kinds.json"
@@ -79,7 +79,7 @@ def test_discover_kinds_strips_meta(tmp_kinds: Path) -> None:
 
 
 def test_known_kinds_excludes_meta(tmp_kinds: Path) -> None:
-    """``known_kinds`` is the validation surface — ``_meta`` is not a kind."""
+    """``known_kinds`` is the validation surface - ``_meta`` is not a kind."""
     _write_registry(tmp_kinds, ["desk", "monitor"])
     assert kr.known_kinds() == frozenset({"desk", "monitor"})
 
@@ -98,7 +98,7 @@ def test_get_kinds_registry_caches(tmp_kinds: Path) -> None:
     """First lookup reads from disk; subsequent lookups hit the cache."""
     _write_registry(tmp_kinds, ["desk"])
     first = kr.get_kinds_registry()
-    # Mutate the file behind the cache — should NOT be visible.
+    # Mutate the file behind the cache - should NOT be visible.
     _write_registry(tmp_kinds, ["desk", "monitor"])
     second = kr.get_kinds_registry()
     assert first is second
@@ -170,7 +170,7 @@ def test_all_repo_maps_round_trip() -> None:
     # test that may have left a stale tmp cache around.
     kr.reload_kinds_registry()
     map_files = [p for p in MAPS_DIR.glob("*.json") if p.name != "kinds.json"]
-    assert map_files, "no map files found under maps/ — refusing to falsely pass"
+    assert map_files, "no map files found under maps/ - refusing to falsely pass"
     for path in map_files:
         load_map(path)  # raises ValidationError on any unknown kind
 

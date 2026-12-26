@@ -4,7 +4,7 @@ Rollen-System (Tier 3.5).
 Jeder Spieler bekommt zu Rundenstart genau eine Rolle. Release-Rollen haben
 Stärken (schnellere Tasks in passenden Kategorien), Schwächen, ein eigenes
 Kaffee-Profil und optional eine aktive Fähigkeit. Chaos-Rollen unterscheiden
-sich darin, welche Sabotagen sie auslösen können — Vibe Coder ist
+sich darin, welche Sabotagen sie auslösen können - Vibe Coder ist
 AI-/Code-fokussiert, Rogue Consultant macht Meeting-/Scope-Chaos, Shadow Admin
 greift Infrastruktur an.
 
@@ -22,7 +22,7 @@ _MAX_PLAYERS = 12
 
 # Task categories (referenced by RoleDefinition.strength_categories etc.)
 # Map task_id → category in tasks.py via TaskDefinition.category. Keep this
-# list curated and small — every category needs a clear "who's good at it".
+# list curated and small - every category needs a clear "who's good at it".
 TASK_CATEGORY_CODE: Final[str] = "code"
 TASK_CATEGORY_INFRA: Final[str] = "infra"
 TASK_CATEGORY_LEGACY: Final[str] = "legacy"
@@ -40,7 +40,7 @@ ALL_CATEGORIES: Final[tuple[str, ...]] = (
 
 @dataclass(frozen=True)
 class RoleDefinition:
-    """Static definition of a role. Lives in code (not the map JSON) — these
+    """Static definition of a role. Lives in code (not the map JSON) - these
     drive every per-role mechanic: task speed, coffee decay, ability gates."""
 
     id: str
@@ -74,7 +74,7 @@ DEVELOPER = RoleDefinition(
     title="Developer",
     team="release_team",
     description=(
-        "Du bist Developer. PRs, Unit-Tests, Release-Notes — du bringst Code über die Linie."
+        "Du bist Developer. PRs, Unit-Tests, Release-Notes: du bringst Code über die Linie."
     ),
     short_blurb="Code-Spezialist • PRs & Tests",
     strength_categories=(TASK_CATEGORY_CODE,),
@@ -86,7 +86,7 @@ DEVOPS_ENGINEER = RoleDefinition(
     title="DevOps Engineer",
     team="release_team",
     description=(
-        "Du bist DevOps Engineer. CI/CD, Deployments, Logs — die Pipeline "
+        "Du bist DevOps Engineer. CI/CD, Deployments, Logs: die Pipeline "
         "läuft, weil du läufst. Aber ohne Kaffee bist du fast nichts wert."
     ),
     short_blurb="Infra-Spezialist • Pipeline & Deploys",
@@ -115,7 +115,10 @@ QA_LEAD = RoleDefinition(
     coffee_decay_modifier=0.6,
     ability_id="reproduce_bug",
     ability_label="Reproduce Bug",
-    ability_hint='Markiert eine kürzliche Aktion als "plausibel/verdächtig".',
+    ability_hint=(
+        "Zeigt allen einmal pro Runde, in welchem Raum die letzte Sabotage ausgelöst wurde "
+        "und wie lange das her ist."
+    ),
     singleton=True,
 )
 
@@ -124,7 +127,7 @@ SCRUM_MASTER = RoleDefinition(
     title="Scrum Master",
     team="release_team",
     description=(
-        "Du bist Scrum Master. Sprint-Board, Scope, Release-Notes — und "
+        "Du bist Scrum Master. Sprint-Board, Scope, Release-Notes, und "
         "im Notfall rufst du ein Standup."
     ),
     short_blurb="Process-Lead • Scope & Standup",
@@ -165,7 +168,7 @@ VIBE_CODER = RoleDefinition(
     team="chaos_agents",
     description=(
         "Du bist der Vibe Coder. Du committest direkt auf main, schmückst "
-        "Tests mit Hallucinations und lässt die Pipeline atmen — auf deine "
+        "Tests mit Hallucinations und lässt die Pipeline atmen, auf deine "
         "Art. Sabotiere, ohne entdeckt zu werden."
     ),
     short_blurb="AI-Chaos • Code, CI, Vibe",
@@ -174,6 +177,7 @@ VIBE_CODER = RoleDefinition(
         "flaky_tests",
         "merge_conflict_storm",
         "fake_customer_request",
+        "prod_meltdown",
     ),
 )
 
@@ -192,6 +196,7 @@ ROGUE_CONSULTANT = RoleDefinition(
         "fake_customer_request",
         "coffee_outage",
         "merge_conflict_storm",
+        "prod_meltdown",
     ),
 )
 
@@ -210,6 +215,7 @@ SHADOW_ADMIN = RoleDefinition(
         "comms_outage",
         "ci_cd_red",
         "mandatory_meeting",
+        "prod_meltdown",
     ),
 )
 
@@ -285,9 +291,11 @@ def info_for(role_id: str) -> RoleInfo:
 
 def chaos_count_for(n_players: int) -> int:
     """Returns number of chaos agents for a given player count.
-    Tier 1.5 mapping: 2..6 -> 1, 7..9 -> 2, 10..12 -> 3.
+    2..6 -> 1, 7..10 -> 2, 11..12 -> 3.
     """
-    return max(1, (n_players - 1) // 3)
+    if n_players <= 6:
+        return 1
+    return 2 if n_players <= 10 else 3
 
 
 def _pick_chaos_role(rng: random.Random) -> str:
@@ -308,9 +316,10 @@ def assign(
        each a random chaos variant (Vibe / Consultant / Admin).
     2. For release players: honor preferred_role if it exists and the role
        slot is still available (singleton roles capped at 1).
-    3. Fill remaining release players with Developer.
+    3. Everybody else draws from the singleton roles still free. A wish for
+       Developer is kept, and Developer fills up when those roles run out.
 
-    Preferences for chaos players are silently ignored — secrecy demands
+    Preferences for chaos players are silently ignored - secrecy demands
     server-side override.
     """
     n = len(player_ids)
@@ -333,17 +342,19 @@ def assign(
         out[cid] = info_for(_pick_chaos_role(r))
 
     # Release: honor preference if singleton slot still open.
-    used_singletons: set[str] = set()
+    free = [role for role in RELEASE_ROLES if _BY_ID[role].singleton]
+    undecided = []
     for pid in release_ids:
         pref = prefs.get(pid)
-        chosen = None
-        if pref and pref in RELEASE_ROLES and pref != "developer":
-            rd = _BY_ID[pref]
-            if not rd.singleton or pref not in used_singletons:
-                chosen = pref
-                if rd.singleton:
-                    used_singletons.add(pref)
-        out[pid] = info_for(chosen or "developer")
+        if pref in free:
+            free.remove(pref)
+        elif pref not in RELEASE_ROLES or _BY_ID[pref].singleton:
+            undecided.append(pid)
+            continue
+        out[pid] = info_for(pref)
+    r.shuffle(free)
+    for pid in undecided:
+        out[pid] = info_for(free.pop() if free else "developer")
 
     return out
 
@@ -379,7 +390,7 @@ def task_speed_multiplier(
 
 def movement_speed_multiplier(role_id: str | None, coffee_energy: float) -> float:
     """Returns a multiplier on movement speed. Baseline is 1.0 at full
-    coffee — no role gets a movement *bonus*; coffee only matters when it
+    coffee - no role gets a movement *bonus*; coffee only matters when it
     runs critically low (penalty kicks in <15)."""
     rd = role_by_id(role_id) if role_id else DEVELOPER
     if coffee_energy < 15:

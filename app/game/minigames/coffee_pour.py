@@ -1,4 +1,4 @@
-"""Tier 3.4 — Mini-Game „Kaffee einschenken".
+"""Tier 3.4 - Mini-Game „Kaffee einschenken".
 
 Mechanik (Skill-Stop / Timing): die Tasse fuellt sich linear in einem Zyklus
 von ``CYCLE_SECONDS`` Sekunden von 0% auf 100% und beginnt dann von vorne.
@@ -8,7 +8,7 @@ Zyklus zurueckgesetzt und der Spieler kann erneut versuchen.
 
 Server haelt die Wahrheit: ``cycle_started_at`` als monotonic-Zeitstempel,
 ``handle_input("stop")`` rechnet selbst die Fuellung und entscheidet. Der
-Client extrapoliert zwischen ``mini_game_state``-Frames lokal — das ist nur
+Client extrapoliert zwischen ``mini_game_state``-Frames lokal - das ist nur
 fuer die Animation, die Validierung passiert immer serverseitig.
 """
 
@@ -31,7 +31,7 @@ class CoffeePour(MiniGamePlugin):
     title = "Kaffee einschenken"
 
     def init_state(self, seed: int) -> dict:
-        # seed is ignored — the cup-fill mini-game has no per-session
+        # seed is ignored - the cup-fill mini-game has no per-session
         # randomization. The signature stays consistent with the base class.
         del seed
         return {
@@ -48,7 +48,7 @@ class CoffeePour(MiniGamePlugin):
         if state["complete"]:
             return state
         elapsed = _now() - state["cycle_started_at"]
-        # Repeated cycles wrap modulo cycle_seconds — players who wait through
+        # Repeated cycles wrap modulo cycle_seconds - players who wait through
         # one full overflow get another shot without spamming stop.
         fill = (elapsed / CYCLE_SECONDS) % 1.0
         state["attempts"] += 1

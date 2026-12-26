@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app, registry
+from tests.conftest import STATE_FRAMES, place, war_room_spot
 
 
 @pytest.fixture(autouse=True)
@@ -19,11 +20,24 @@ def _join(client_ws, room_code: str, name: str) -> dict:
 
 def _drain_until(ws, type_: str, max_msgs: int = 10) -> dict:
     """Receive messages until one with `type` arrives, or fail."""
-    for _ in range(max_msgs):
+    seen = 0
+    while seen < max_msgs:
         msg = ws.receive_json()
         if msg["type"] == type_:
             return msg
+        # State snapshots arrive on every tick, they say nothing about progress
+        # unless we are waiting for one.
+        seen += 0.1 if msg["type"] in STATE_FRAMES else 1
     raise AssertionError(f"Did not receive {type_!r} within {max_msgs} messages.")
+
+
+def _drain_until_state(ws, predicate, max_msgs: int = 300) -> dict:
+    """Wait for the first game_state payload that satisfies ``predicate``."""
+    for _ in range(max_msgs):
+        msg = ws.receive_json()
+        if msg["type"] == "game_state" and predicate(msg["payload"]):
+            return msg["payload"]
+    raise AssertionError("Expected game_state did not arrive.")
 
 
 def _pad_room_to_min(room_code: str, min_players: int = 4) -> list[str]:
@@ -31,7 +45,7 @@ def _pad_room_to_min(room_code: str, min_players: int = 4) -> list[str]:
 
     Tier 1.5 raised MIN_PLAYERS_TO_START to 4. Many existing WS tests join only
     2 real WebSocket clients; this helper backfills the remaining slots by
-    poking the registry directly. The dummies have no socket — they sit in the
+    poking the registry directly. The dummies have no socket - they sit in the
     room as if connected. Tests that don't observe these slots are unaffected.
 
     Returns the list of filler player ids in join order, so meeting/voting
@@ -162,7 +176,7 @@ def test_duplicate_name_rejected():
         assert err["payload"]["code"] == "NAME_TAKEN"
 
 
-def test_disconnect_removes_player_and_promotes_host():
+def test_disconnect_keeps_the_seat_for_a_while_and_is_visible():
     client = TestClient(app)
     with client.websocket_connect("/ws") as ws_a:
         _join(ws_a, "VWXY", "Alice")
@@ -173,11 +187,10 @@ def test_disconnect_removes_player_and_promotes_host():
             _join(ws_b, "VWXY", "Bob")
             ws_a.receive_json()  # lobby update after Bob joined
             ws_b.receive_json()
-        # After ws_b closes, Alice should see a lobby update without Bob.
         lobby = ws_a.receive_json()
         assert lobby["type"] == "lobby_state"
-        names = [p["name"] for p in lobby["payload"]["players"]]
-        assert names == ["Alice"]
+        seats = [(p["name"], p["isConnected"]) for p in lobby["payload"]["players"]]
+        assert seats == [("Alice", True), ("Bob", False)]
 
 
 def test_websocket_on_non_exact_path_does_not_crash_server():
@@ -188,7 +201,7 @@ def test_websocket_on_non_exact_path_does_not_crash_server():
     """
     client = TestClient(app)
     # Trailing slash was the original repro.
-    with pytest.raises(Exception), client.websocket_connect("/ws/"):  # noqa: B017 — TestClient raises generic Exception on rejected upgrade
+    with pytest.raises(Exception), client.websocket_connect("/ws/"):  # noqa: B017 - TestClient raises generic Exception on rejected upgrade
         pass
     # Server must still be usable for a legit connection after that.
     with client.websocket_connect("/ws") as ws:
@@ -217,11 +230,11 @@ def test_task_hold_too_far_returns_error():
         _drain_until(ws_b, "game_state")
 
         # Alice is somewhere in the Open Space area (start positions). Try to start
-        # a task in the Kitchen (refill_coffee) from there — must be too far.
+        # a task in the Kitchen (refill_coffee) from there - must be too far.
         ws_a.send_json({"type": "task_hold_start", "payload": {"taskId": "refill_coffee"}})
         err = ws_a.receive_json()
-        # Could be an error or a subsequent game_state — drain until error.
-        while err["type"] == "game_state":
+        # Could be an error or a subsequent game_state - drain until error.
+        while err["type"] in STATE_FRAMES:
             err = ws_a.receive_json()
         assert err["type"] == "error"
         assert err["payload"]["code"] == "TASK_TOO_FAR"
@@ -253,7 +266,7 @@ def test_non_chaos_cannot_trigger_sabotage():
         assert non_chaos_ws is not None, "Expected at least one real client to be non-chaos."
         non_chaos_ws.send_json({"type": "trigger_sabotage", "payload": {"sabotageId": "ci_cd_red"}})
         err = non_chaos_ws.receive_json()
-        while err["type"] == "game_state":
+        while err["type"] in STATE_FRAMES:
             err = non_chaos_ws.receive_json()
         assert err["type"] == "error"
         assert err["payload"]["code"] == "NOT_CHAOS_AGENT"
@@ -275,7 +288,7 @@ def test_chaos_sees_available_sabotages_in_private_role():
 
         for role in [role_a, role_b]:
             if role["payload"]["team"] == "chaos_agents":
-                # Tier 3.5: chaos roles have curated sabotage subsets — Vibe
+                # Tier 3.5: chaos roles have curated sabotage subsets - Vibe
                 # Coder gets code/CI sabotages, Rogue Consultant gets
                 # process sabotages, Shadow Admin gets infra sabotages.
                 avail = role["payload"]["availableSabotages"]
@@ -314,6 +327,7 @@ def test_game_state_carries_stats_and_tasks_and_sabotages():
             "flaky_tests",
             "lights_out",
             "comms_outage",
+            "prod_meltdown",
         }
 
 
@@ -388,7 +402,7 @@ def test_return_to_lobby_requires_host_and_ended_phase():
         # Before start → wrong phase
         ws_a.send_json({"type": "return_to_lobby", "payload": {}})
         err = ws_a.receive_json()
-        while err["type"] == "game_state":
+        while err["type"] in STATE_FRAMES:
             err = ws_a.receive_json()
         assert err["type"] == "error"
         assert err["payload"]["code"] == "WRONG_PHASE"
@@ -409,7 +423,7 @@ def test_return_to_lobby_requires_host_and_ended_phase():
         # Non-host tries to reset
         ws_b.send_json({"type": "return_to_lobby", "payload": {}})
         err = ws_b.receive_json()
-        while err["type"] in {"game_state"}:
+        while err["type"] in STATE_FRAMES:
             err = ws_b.receive_json()
         assert err["type"] == "error"
         assert err["payload"]["code"] == "NOT_HOST"
@@ -443,6 +457,7 @@ def test_demo_mode_lets_single_player_start_via_ws():
             "flaky_tests",
             "merge_conflict_storm",
             "fake_customer_request",
+            "prod_meltdown",
         ]
         state = _drain_until(ws, "game_state")
         assert state["payload"]["phase"] == "playing"
@@ -454,8 +469,8 @@ def test_non_demo_single_player_still_rejected():
         ws.receive_json()  # lobby_state
         ws.send_json({"type": "start_game", "payload": {}})
         err = ws.receive_json()
-        # Skip any interleaved game_state (defensive — there shouldn't be any here)
-        while err["type"] == "game_state":
+        # Skip any interleaved game_state (defensive - there shouldn't be any here)
+        while err["type"] in STATE_FRAMES:
             err = ws.receive_json()
         assert err["type"] == "error"
         assert err["payload"]["code"] == "NOT_ENOUGH_PLAYERS"
@@ -492,7 +507,7 @@ def test_call_emergency_meeting_outside_war_room_returns_error():
         ws_a.send_json({"type": "call_emergency_meeting", "payload": {}})
         # Skip interleaved game_state messages while waiting for the error.
         msg = ws_a.receive_json()
-        while msg["type"] == "game_state":
+        while msg["type"] in STATE_FRAMES:
             msg = ws_a.receive_json()
         assert msg["type"] == "error"
         assert msg["payload"]["code"] == "NOT_IN_WAR_ROOM"
@@ -527,8 +542,7 @@ def test_call_meeting_from_war_room_transitions_to_meeting_phase():
         room = registry.get("MEET2")
         assert room is not None
         alice_id = next(p.id for p in room.players.values() if p.name == "Alice")
-        room.players[alice_id].x = 2000.0
-        room.players[alice_id].y = 2000.0
+        place(room.players[alice_id], war_room_spot(room))
 
         ws_a.send_json({"type": "call_emergency_meeting", "payload": {}})
 
@@ -544,7 +558,7 @@ def test_call_meeting_from_war_room_transitions_to_meeting_phase():
 
 def test_full_voting_round_eliminates_named_target():
     """Uses 4 players so post-elimination state still keeps release in the
-    majority. After voting Carol out, 3 players remain: Alice, Bob, Dave —
+    majority. After voting Carol out, 3 players remain: Alice, Bob, Dave -
     the Tier 2.1 chaos-parity rule (chaos_alive >= release_alive) doesn't
     fire because at most 1 of the 3 is chaos.
     """
@@ -590,7 +604,7 @@ def test_full_voting_round_eliminates_named_target():
             None,
         )
         if chaos_now is None:
-            # No chaos among the others — promote Bob as chaos.
+            # No chaos among the others - promote Bob as chaos.
             room.players[_bob_id].role = "vibe_coder"
             room.players[_bob_id].team = "chaos_agents"
             # And demote any other chaos player to release.
@@ -598,8 +612,7 @@ def test_full_voting_round_eliminates_named_target():
                 if p.id != _bob_id and p.team == "chaos_agents":
                     p.role = "developer"
                     p.team = "release_team"
-        room.players[alice_id].x = 2000.0
-        room.players[alice_id].y = 2000.0
+        place(room.players[alice_id], war_room_spot(room))
 
         ws_a.send_json({"type": "call_emergency_meeting", "payload": {}})
 
@@ -621,26 +634,15 @@ def test_full_voting_round_eliminates_named_target():
         assert result["payload"]["removedPlayerName"] == "Carol"
         assert result["payload"]["tie"] is False
         assert result["payload"]["skipped"] is False
+        _drain_until_state(ws_c, lambda gs: gs["phase"] == "meeting")
         # Phase should be back to playing afterward. Spectator-Mode (Tier 2.6):
         # alive viewers no longer see ghosts in their player list, so we look
         # at Carol's own socket (ws_c, dead viewer) which always includes herself.
-        for _ in range(20):
-            msg = ws_c.receive_json()
-            if msg["type"] == "game_state" and msg["payload"]["phase"] == "playing":
-                carol_in_state = next(p for p in msg["payload"]["players"] if p["id"] == carol_id)
-                assert carol_in_state["isAlive"] is False
-                break
-        else:
-            raise AssertionError("Phase did not return to playing")
+        gs = _drain_until_state(ws_c, lambda gs: gs["phase"] == "playing")
+        assert next(p for p in gs["players"] if p["id"] == carol_id)["isAlive"] is False
         # And from Alice's (alive) point of view, Carol must be hidden.
-        for _ in range(20):
-            msg = ws_a.receive_json()
-            if msg["type"] == "game_state" and msg["payload"]["phase"] == "playing":
-                ids_seen = {p["id"] for p in msg["payload"]["players"]}
-                assert carol_id not in ids_seen
-                break
-        else:
-            raise AssertionError("Alice did not receive a playing-phase game_state")
+        gs = _drain_until_state(ws_a, lambda gs: gs["phase"] == "playing")
+        assert carol_id not in {p["id"] for p in gs["players"]}
 
 
 # --- Reconnect integration tests ---
@@ -675,7 +677,14 @@ def test_rejoin_after_disconnect_during_playing():
         # Bob reconnects with his playerId.
         with client.websocket_connect("/ws") as ws_b2:
             ws_b2.send_json(
-                {"type": "rejoin", "payload": {"roomCode": "RECONN", "playerId": bob_id}}
+                {
+                    "type": "rejoin",
+                    "payload": {
+                        "roomCode": "RECONN",
+                        "playerId": bob_id,
+                        "rejoinToken": room.players[bob_id].rejoin_token,
+                    },
+                }
             )
             joined = ws_b2.receive_json()
             assert joined["type"] == "room_joined"
@@ -724,8 +733,7 @@ def test_meeting_resolves_with_skip_when_only_skips_received():
 
         room = registry.get("VOTSK")
         alice_id = next(p.id for p in room.players.values() if p.name == "Alice")
-        room.players[alice_id].x = 2000.0
-        room.players[alice_id].y = 2000.0
+        place(room.players[alice_id], war_room_spot(room))
         ws_a.send_json({"type": "call_emergency_meeting", "payload": {}})
 
         for _ in range(60):
@@ -756,7 +764,7 @@ def test_lobby_state_includes_available_maps_and_selected_map_id():
         lobby = ws_a.receive_json()
         assert lobby["type"] == "lobby_state"
         payload = lobby["payload"]
-        assert payload["selectedMapId"] == "default"
+        assert payload["selectedMapId"] == "office_complex"
         ids = {m["id"] for m in payload["availableMaps"]}
         assert "default" in ids
         # Each entry has both id and name.
@@ -805,7 +813,7 @@ def test_non_host_select_map_returns_not_host_error():
         assert msg["payload"]["code"] == "NOT_HOST"
 
 
-# --- Tier 1.9: in-game menu — leave_room / abort_round -----------------
+# --- Tier 1.9: in-game menu - leave_room / abort_round -----------------
 
 
 def test_leave_room_in_lobby_removes_player_and_broadcasts():
@@ -831,7 +839,7 @@ def test_leave_room_in_lobby_removes_player_and_broadcasts():
 
 
 def test_leave_room_during_playing_removes_player_and_broadcasts_game_state():
-    """Leaving mid-round must be intentional — remaining players see them gone
+    """Leaving mid-round must be intentional - remaining players see them gone
     on the next game_state, not a 'disconnected' grace-period entry."""
     with (
         TestClient(app) as client,
@@ -851,10 +859,8 @@ def test_leave_room_during_playing_removes_player_and_broadcasts_game_state():
             _drain_until(ws, "game_state")
 
         ws_b.send_json({"type": "leave_room", "payload": {}})
-        # Alice's next game_state must not list Bob anymore.
-        gs = _drain_until(ws_a, "game_state", max_msgs=40)
-        names = {p["name"] for p in gs["payload"]["players"]}
-        assert "Bob" not in names
+        # Snapshots queued before the leave may still show him.
+        _drain_until_state(ws_a, lambda gs: "Bob" not in {r["name"] for r in gs["roster"]})
 
 
 def test_leave_room_when_last_player_drops_room():

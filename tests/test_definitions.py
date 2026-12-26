@@ -1,6 +1,6 @@
 import pytest
 
-from app.game.game_map import DEFAULT_MAP, task_position_map
+from app.game.game_map import get_map_registry, task_position_map
 from app.game.sabotages import (
     COFFEE_SLOW_SPEED,
     MEETING_DURATION,
@@ -14,6 +14,7 @@ from app.game.tasks import (
     TASK_RESPAWN_COOLDOWN,
     task_by_id,
 )
+from tests.conftest import started_room
 
 
 def test_task_ids_are_unique():
@@ -21,25 +22,30 @@ def test_task_ids_are_unique():
     assert len(ids) == len(set(ids))
 
 
-def test_task_rooms_exist_in_layout():
-    room_ids = {r.id for r in DEFAULT_MAP.rooms}
-    for task in TASK_DEFINITIONS:
-        assert task.room in room_ids, f"{task.id} refers to unknown room {task.room}"
+@pytest.mark.parametrize("map_id", sorted(get_map_registry()))
+def test_the_wire_names_the_room_a_task_is_really_in(map_id):
+    """The same task sits in different rooms depending on the map."""
+    room = started_room(map_id=map_id)
+    areas = {r.id: r for r in room.map.rooms}
+    rows = {t["id"]: t for t in room.public_state()["tasks"]}
+    assert rows
+    for task_id, (x, y) in task_position_map(room.map).items():
+        area = areas[rows[task_id]["room"]]
+        assert area.x <= x <= area.x + area.width
+        assert area.y <= y <= area.y + area.height
+    for player_id in room.players:
+        for task in room.assigned_tasks_for(player_id):
+            assert task["room"] == rows[task["taskId"]]["room"]
 
 
-def test_task_positions_are_inside_their_room():
-    """Task anchors in the default map must fall inside the declared room."""
-    rooms = {r.id: r for r in DEFAULT_MAP.rooms}
-    positions = task_position_map(DEFAULT_MAP)
-    for task in TASK_DEFINITIONS:
-        room = rooms[task.room]
-        x, y = positions[task.id]
-        assert room.x <= x <= room.x + room.width, (
-            f"{task.id} x={x} outside {task.room} [{room.x}..{room.x + room.width}]"
-        )
-        assert room.y <= y <= room.y + room.height, (
-            f"{task.id} y={y} outside {task.room} [{room.y}..{room.y + room.height}]"
-        )
+def test_sabotage_hints_name_the_rooms_of_the_map():
+    room = started_room(map_id="office_complex")
+    hints = {s["id"]: s["objectHint"] for s in room.public_state()["sabotages"]}
+    assert hints["merge_conflict_storm"] == "Git-Terminal (Open Space East)"
+    assert hints["fake_customer_request"].count(",") == 1  # two rooms on this map
+    room = started_room(map_id="datacenter")
+    hints = {s["id"]: s["objectHint"] for s in room.public_state()["sabotages"]}
+    assert hints["coffee_outage"] == "Kaffeemaschine (Break Room)"
 
 
 def test_task_rewards_positive_or_zero():

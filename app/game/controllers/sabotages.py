@@ -6,23 +6,29 @@ Reads/writes the room-level state (`sabotages` dict, `pipeline_stability`,
 `triggered_sabotages_by_player`) through ``self._room``.
 
 Public surface:
-    - trigger(player_id, sabotage_id) — chaos triggers a sabotage
-    - repair(player_id, sabotage_id) — anyone repairs lights_out / comms_outage
-    - tick(dt) — per-tick cooldown decay + active-flag refresh
-    - has_typed_anchors() — Tier 2.7 gate for object-bound triggers
-    - object_anchors_for(sab_def) — positions for the public state hint UI
-    - object_type_for_task(task_id) — used by the tasks controller
+    - trigger(player_id, sabotage_id): chaos triggers a sabotage
+    - blocker(player_id, sabotage_id): why a trigger would fail, or None
+    - trigger_spots(sabotage_id) / repair_spots(sabotage_id): where to stand
+    - repair(player_id, sabotage_id): any living player repairs lights_out,
+      comms_outage, or holds a hotfix point of prod_meltdown
+    - tick(dt): per-tick cooldown decay + active-flag refresh
+    - has_typed_anchors(): Tier 2.7 gate for object-bound triggers
+    - object_anchors_for(sab_def): positions for the public state hint UI
+    - object_type_for_task(task_id): used by the tasks controller
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from app.game.balance import REPAIR_BUSY_SECONDS, SABOTAGE_BUSY_SECONDS
+from app.game.controllers.meltdown import MELTDOWN_ID
 from app.game.models import Phase
-from app.game.runtime import GameRoomError
+from app.game.runtime import GameRoomError, SabotageTrace
 from app.game.sabotages import (
     MEETING_DURATION,
     SabotageDefinition,
+    sabotage_by_id,
 )
 from app.game.tasks import (
     SABOTAGE_OBJECT_INTERACTION_RADIUS,
@@ -39,45 +45,49 @@ class SabotagesController:
 
     # --- public API ----------------------------------------------------------
 
-    def trigger(self, player_id: str, sabotage_id: str) -> None:
+    def blocker(self, player_id: str, sabotage_id: str) -> GameRoomError | None:
+        """The reason why this player cannot trigger this sabotage, or None."""
         room = self._room
         if room.phase is not Phase.PLAYING:
-            raise GameRoomError(code="WRONG_PHASE", message="Sabotages only during playing.")
+            return GameRoomError("WRONG_PHASE", "Sabotieren geht nur während der Runde.")
         player = room.players.get(player_id)
         if player is None:
-            raise GameRoomError(code="UNKNOWN_PLAYER", message="Player not in room.")
+            return GameRoomError("UNKNOWN_PLAYER", "Du bist nicht in diesem Raum.")
         if not player.is_alive:
-            raise GameRoomError(
-                code="PLAYER_ELIMINATED", message="Eliminated players cannot sabotage."
-            )
+            return GameRoomError("PLAYER_ELIMINATED", "Geister sabotieren nicht.")
         if player.team != "chaos_agents":
-            raise GameRoomError(
-                code="NOT_CHAOS_AGENT",
-                message="Only chaos agents can trigger sabotages.",
-            )
+            return GameRoomError("NOT_CHAOS_AGENT", "Nur Chaos-Agenten können sabotieren.")
         sab = room.sabotages.get(sabotage_id)
         if sab is None:
-            raise GameRoomError(code="UNKNOWN_SABOTAGE", message=f"Unknown {sabotage_id!r}.")
+            return GameRoomError("UNKNOWN_SABOTAGE", "Diese Sabotage gibt es nicht.")
+        if sabotage_id == MELTDOWN_ID:
+            if room.meltdown.active:
+                return GameRoomError("MELTDOWN_ACTIVE", "Prod ist schon Lava.")
+            if not room.meltdown.available:
+                return GameRoomError("NO_PANEL", "Auf dieser Map gibt es keine Hotfix-Punkte.")
         if sab.cooldown_remaining > 0:
-            raise GameRoomError(code="SABOTAGE_ON_COOLDOWN", message="Sabotage on cooldown.")
+            return GameRoomError("SABOTAGE_ON_COOLDOWN", "Diese Sabotage lädt noch.")
         # Tier 2.5: while comms are down, no other sabotage can be triggered.
         # Comms-outage itself is exempt so chaos can chain it (and the repair
         # path runs through repair_sabotage anyway, not here).
         if room.comms_down and sabotage_id != "comms_outage":
-            raise GameRoomError(
-                code="COMMS_DOWN", message="Slack ist down — keine weitere Sabotage."
-            )
+            return GameRoomError("COMMS_DOWN", "Slack ist down. Keine weitere Sabotage möglich.")
         # Tier 2.7 (rework): chaos must stand at a task anchor whose
         # ``object_type`` matches the sabotage's ``trigger_object_types``. Same
-        # physical spot as the matching release task → observers can't tell
+        # physical spot as the matching release task: observers can't tell
         # sabotage from work. Maps with zero typed anchors fall back to the
         # legacy "trigger from anywhere" path so editor maps don't break.
         if self.has_typed_anchors() and not self._near_object(player, sab.definition):
-            hint = sab.definition.object_hint or "passendes Terminal"
-            raise GameRoomError(
-                code="NOT_NEAR_OBJECT",
-                message=f"Stell dich an {hint}, um zu sabotieren.",
-            )
+            hint = self.hint_for(sab.definition)
+            return GameRoomError("NOT_NEAR_OBJECT", f"Hier geht das nicht. Du brauchst: {hint}.")
+        return None
+
+    def trigger(self, player_id: str, sabotage_id: str) -> None:
+        room = self._room
+        blocker = self.blocker(player_id, sabotage_id)
+        if blocker is not None:
+            raise blocker
+        sab = room.sabotages[sabotage_id]
 
         # Apply the effect.
         if sabotage_id == "ci_cd_red":
@@ -99,6 +109,8 @@ class SabotagesController:
             room.lights_off = True
         elif sabotage_id == "comms_outage":
             room.comms_down = True
+        elif sabotage_id == MELTDOWN_ID:
+            room.meltdown.start()
         # Future sabotages: add here.
 
         if sab.definition.incidents_increase:
@@ -109,6 +121,15 @@ class SabotagesController:
             room.triggered_sabotages_by_player.get(player_id, 0) + 1
         )
 
+        room.last_sabotage = SabotageTrace(
+            title=sab.definition.title,
+            room_title=room._room_label_for(room.players[player_id].x, room.players[player_id].y),
+            remaining_seconds=room.remaining_seconds,
+        )
+
+        # Bystanders see somebody working at a terminal, nothing more.
+        room.mark_busy(player_id, SABOTAGE_BUSY_SECONDS)
+
         if sabotage_id == "ci_cd_red":
             room._emit_event("danger", "Die Pipeline ist rot. Niemand weiß warum.")
         elif sabotage_id == "coffee_outage":
@@ -116,77 +137,58 @@ class SabotagesController:
         elif sabotage_id == "mandatory_meeting":
             room._emit_event("warn", "Ein Meeting ohne Agenda wurde gestartet.")
         elif sabotage_id == "merge_conflict_storm":
-            room._emit_event("danger", "Merge-Konflikt-Apokalypse — die Pipeline ringt um Luft.")
+            room._emit_event("danger", "Merge-Konflikt-Apokalypse. Die Pipeline ringt um Luft.")
         elif sabotage_id == "fake_customer_request":
             room._emit_event("warn", "Eine kleine Kundenänderung. Scope explodiert.")
         elif sabotage_id == "flaky_tests":
             room._emit_event("warn", "Die Tests schlagen fehl, aber nur manchmal.")
         elif sabotage_id == "lights_out":
-            room._emit_event("danger", "PagerDuty-Storm — alle starren auf ihre Telefone.")
+            room._emit_event("danger", "PagerDuty-Storm. Alle starren auf ihre Telefone.")
         elif sabotage_id == "comms_outage":
             room._emit_event("danger", "Slack ist down. Niemand kommuniziert.")
 
     def repair(self, player_id: str, sabotage_id: str) -> None:
         """Tier 2.4: a player at the matching sabotage panel clears the effect.
 
-        One-shot interact (no hold) — Among Us classic uses a mini-puzzle, but
+        One-shot interact (no hold) - Among Us classic uses a mini-puzzle, but
         for the MVP we keep the cost a positional one. The chaos agent has to
         physically reach the panel, which usually means crossing the map and
         risking detection.
         """
         room = self._room
+        if sabotage_id == MELTDOWN_ID:
+            room.meltdown.latch(player_id)
+            return
         if room.phase not in (Phase.PLAYING, Phase.MEETING):
             raise GameRoomError(
-                code="WRONG_PHASE", message="Repair only allowed during a running round."
+                code="WRONG_PHASE", message="Reparieren geht nur während der Runde."
             )
         player = room.players.get(player_id)
         if player is None:
-            raise GameRoomError(code="UNKNOWN_PLAYER", message="Player not in room.")
+            raise GameRoomError(code="UNKNOWN_PLAYER", message="Du bist nicht in diesem Raum.")
         if not player.is_alive:
+            raise GameRoomError(code="PLAYER_ELIMINATED", message="Geister reparieren nichts.")
+        if sabotage_id not in room.sabotages:
+            raise GameRoomError(code="UNKNOWN_SABOTAGE", message="Diese Sabotage gibt es nicht.")
+        broken = {"lights_out": room.lights_off, "comms_outage": room.comms_down}
+        if sabotage_id not in broken:
             raise GameRoomError(
-                code="PLAYER_ELIMINATED", message="Eliminated players cannot repair."
+                code="SABOTAGE_NOT_REPAIRABLE", message="Das lässt sich nicht am Panel reparieren."
             )
-        sab = room.sabotages.get(sabotage_id)
-        if sab is None:
-            raise GameRoomError(code="UNKNOWN_SABOTAGE", message=f"Unknown {sabotage_id!r}.")
-        # Only currently-active sabotages can be repaired.
-        if sabotage_id == "lights_out":
-            if not room.lights_off:
-                raise GameRoomError(code="SABOTAGE_NOT_ACTIVE", message="lights_out is not active.")
-        elif sabotage_id == "comms_outage":
-            if not room.comms_down:
-                raise GameRoomError(
-                    code="SABOTAGE_NOT_ACTIVE", message="comms_outage is not active."
-                )
-        else:
-            raise GameRoomError(
-                code="SABOTAGE_NOT_REPAIRABLE",
-                message=f"{sabotage_id!r} has no repair panel.",
-            )
-        # Look in legacy SabotagePanel first, then Tier-4 MapObjects with
-        # ``sabotage_repair_id`` set. A map can use either.
-        panel_pos = next(
-            ((p.x, p.y) for p in room.map.sabotage_panels if p.sabotage_id == sabotage_id),
-            None,
-        )
-        if panel_pos is None:
-            panel_pos = next(
-                ((o.x, o.y) for o in room.map.map_objects if o.sabotage_repair_id == sabotage_id),
-                None,
-            )
-        if panel_pos is None:
-            raise GameRoomError(code="NO_PANEL", message=f"Map has no panel for {sabotage_id!r}.")
-        dx = player.x - panel_pos[0]
-        dy = player.y - panel_pos[1]
-        if (
-            dx * dx + dy * dy
-            > SABOTAGE_PANEL_INTERACTION_RADIUS * SABOTAGE_PANEL_INTERACTION_RADIUS
+        if not broken[sabotage_id]:
+            raise GameRoomError(code="SABOTAGE_NOT_ACTIVE", message="Hier ist nichts kaputt.")
+        reach_sq = SABOTAGE_PANEL_INTERACTION_RADIUS * SABOTAGE_PANEL_INTERACTION_RADIUS
+        if not any(
+            (player.x - x) ** 2 + (player.y - y) ** 2 <= reach_sq
+            for x, y in self.repair_spots(sabotage_id)
         ):
-            raise GameRoomError(code="TOO_FAR", message="Move closer to the panel.")
+            raise GameRoomError(code="TOO_FAR", message="Geh näher an das Panel.")
 
+        room.repairs_completed += 1
+        room.mark_busy(player_id, REPAIR_BUSY_SECONDS)
         if sabotage_id == "lights_out":
             room.lights_off = False
-            room._emit_event("info", f"{player.name} hat das PagerDuty-Storm beendet.")
+            room._emit_event("info", f"{player.name} hat den PagerDuty-Storm beendet.")
         elif sabotage_id == "comms_outage":
             room.comms_down = False
             room._emit_event("info", f"{player.name} hat Slack wieder online gebracht.")
@@ -206,6 +208,8 @@ class SabotagesController:
                 sab.active = room.lights_off
             elif sab.definition.id == "comms_outage":
                 sab.active = room.comms_down
+            elif sab.definition.id == MELTDOWN_ID:
+                sab.active = room.meltdown.active
             else:
                 sab.active = False
         if room.meeting_active_for > 0:
@@ -215,44 +219,39 @@ class SabotagesController:
 
     def has_typed_anchors(self) -> bool:
         """True if the loaded map has at least one anchor with ``object_type``
-        set. Used as the gate for Tier 2.7's themed-object sabotage binding —
+        set. Used as the gate for Tier 2.7's themed-object sabotage binding -
         maps that haven't been ported yet fall back to the legacy "from
         anywhere" path so editor maps stay playable.
 
         Both legacy ``task_anchors`` and Tier-4 ``map_objects`` count.
         """
-        room_map = self._room.map
-        return any(a.object_type for a in room_map.task_anchors) or any(
-            o.object_type for o in room_map.map_objects
-        )
+        return bool(self._room.layout.typed_anchors)
 
     def object_type_for_task(self, task_id: str) -> str | None:
-        for a in self._room.map.task_anchors:
-            if a.task_id == task_id:
-                return a.object_type
-        for o in self._room.map.map_objects:
-            if o.task_id == task_id:
-                return o.object_type
-        return None
+        return self._room.layout.task_object_types.get(task_id)
+
+    def hint_for(self, sab_def: SabotageDefinition) -> str:
+        """What to look for and in which room of this map, for the UI."""
+        name = sab_def.object_hint or "passendes Terminal"
+        rooms = self._room.layout.trigger_rooms(sab_def.trigger_object_types)
+        return f"{name} ({', '.join(rooms)})" if rooms else name
+
+    def trigger_spots(self, sabotage_id: str) -> list[tuple[float, float]]:
+        """Reachable standing points where the sabotage can be triggered."""
+        return self.object_anchors_for(sabotage_by_id(sabotage_id))
+
+    def repair_spots(self, sabotage_id: str) -> list[tuple[float, float]]:
+        """Reachable standing points for a repair. Never empty for a
+        repairable sabotage, empty for all others."""
+        if sabotage_id == MELTDOWN_ID:
+            return [h.spot for h in self._room.layout.hotfix_spots]
+        return list(self._room.layout.repair_spots.get(sabotage_id, ()))
 
     def object_anchors_for(self, sab_def: SabotageDefinition) -> list[tuple[float, float]]:
-        """Position list (x, y) of every anchor matching this sabotage's allowed
-        types — used by client-facing public state so the UI can show hints and
+        """Standing point at every anchor matching this sabotage's allowed
+        types. Used by client-facing public state so the UI can show hints and
         decide button availability without needing the sabotages module."""
-        if not sab_def.trigger_object_types:
-            return []
-        allowed = set(sab_def.trigger_object_types)
-        out: list[tuple[float, float]] = [
-            (a.x, a.y)
-            for a in self._room.map.task_anchors
-            if a.object_type and a.object_type in allowed
-        ]
-        out.extend(
-            (o.x, o.y)
-            for o in self._room.map.map_objects
-            if o.object_type and o.object_type in allowed
-        )
-        return out
+        return list(self._room.layout.trigger_spots(sab_def.trigger_object_types))
 
     # --- private -------------------------------------------------------------
 
@@ -260,22 +259,13 @@ class SabotagesController:
         """Tier 2.7 rework: True iff the player stands within reach of any
         anchor (legacy ``task_anchor`` or Tier-4 ``map_object``) whose
         ``object_type`` matches one of the sabotage's allowed trigger types.
-        Same anchor as the corresponding release task — sabotage looks like
+        Same anchor as the corresponding release task: sabotage looks like
         normal terminal work to outsiders."""
         if not sab_def.trigger_object_types:
             return True  # legacy sabotages without binding (defensive default)
-        allowed = set(sab_def.trigger_object_types)
         r2 = SABOTAGE_OBJECT_INTERACTION_RADIUS * SABOTAGE_OBJECT_INTERACTION_RADIUS
-        for a in self._room.map.task_anchors:
-            if a.object_type and a.object_type in allowed:
-                dx = player.x - a.x
-                dy = player.y - a.y
-                if dx * dx + dy * dy <= r2:
-                    return True
-        for o in self._room.map.map_objects:
-            if o.object_type and o.object_type in allowed:
-                dx = player.x - o.x
-                dy = player.y - o.y
-                if dx * dx + dy * dy <= r2:
-                    return True
-        return False
+        return any(
+            (player.x - x) ** 2 + (player.y - y) ** 2 <= r2
+            for a in self._room.layout.anchors_for(sab_def.trigger_object_types)
+            for x, y in (a.spot, a.center)
+        )

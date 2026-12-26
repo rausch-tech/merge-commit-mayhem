@@ -1,4 +1,4 @@
-"""Tier 2.1 — Body Report regression tests.
+"""Tier 2.1: Body Report regression tests.
 
 Body report bypasses the war-room and meeting-quota requirements; it pops the
 body and triggers a meeting with a context-anchored title. Take-Down internals
@@ -12,6 +12,7 @@ import pytest
 from app.game.controllers.meeting import REPORT_RADIUS
 from app.game.game_room import GameRoom, GameRoomError
 from app.game.models import Phase
+from tests.conftest import ready_takedowns
 
 
 def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[str]]:
@@ -22,6 +23,7 @@ def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[
     for i in range(player_count):
         ids.append(room.add_player(f"p{i}").id)
     room.start(requesting_player_id=ids[0], rng=random.Random(seed))
+    ready_takedowns(room)
     return room, ids
 
 
@@ -63,7 +65,7 @@ def test_report_body_in_range_triggers_meeting_and_emits_event():
     assert body_id not in room.bodies
     # Meeting started with anchored title.
     assert room.phase is Phase.MEETING
-    assert room.meeting_title == f"Body Report: {victim_name}"
+    assert room.meeting_title == f"Leichenfund: {victim_name}"
     assert room.meeting_caller_id == reporter_id
     assert room.meeting_remaining_seconds > 0
     # Eventfeed: a danger event names both reporter and victim.
@@ -72,7 +74,7 @@ def test_report_body_in_range_triggers_meeting_and_emits_event():
         e.severity == "danger"
         and reporter.name in e.message
         and victim_name in e.message
-        and "Body" in e.message
+        and "Leiche" in e.message
         for e in new_events
     )
 
@@ -159,7 +161,7 @@ def test_report_works_outside_war_room():
     victim_id = release_ids[0]
     reporter_id = release_ids[1]
 
-    # Pick a coordinate clearly outside any plausible war room — the map's
+    # Pick a coordinate clearly outside any plausible war room - the map's
     # corner. Place reporter and victim/body together far from the center.
     far_x, far_y = 50.0, 50.0
     room.players[chaos_id].x, room.players[chaos_id].y = far_x, far_y + 5
