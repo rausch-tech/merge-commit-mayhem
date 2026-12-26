@@ -1,152 +1,126 @@
-extends Control
+extends MiniGameUi
 
-# Mini-Game „cable_pairing" UI (repair_deployment task). Mirror von
-# static/minigames/cable_pairing.js — Tap-Pair: Spieler tippt einen
-# farbigen Source-Stecker links, dann eine Destination rechts.
-# Server validiert ueber Farbgleichheit, Mismatch resettet die Connection.
-#
-# View-Schema (server public_view):
-#   { sources: [{id, color}], destinations: [{id, color}],
-#     connections: {sourceId: destinationId}, totalPairs }
-#
-# Input zurueck:
-#   action="connect", params={sourceId, destinationId}
+# Task repair_deployment: plug every cable into the socket of its colour.
+# View: sources / destinations [{id, color}], connections {source: dest},
+# totalPairs. Input: connect {sourceId, destinationId}. Colours also carry a
+# number of notches, so nobody has to tell red from green.
 
-const COLOR_TEXT: Color = Color(0.95, 0.97, 0.99)
-const COLOR_TEXT_DIM: Color = Color(0.62, 0.70, 0.78)
-const COLOR_ACCENT: Color = Color(0.30, 0.95, 0.55)
-const COLOR_NODE_BG: Color = Color(0.10, 0.13, 0.18)
+const PLUG: Vector2 = Vector2(118, 46)
 
-var _input_callback: Callable = Callable()
-var _progress_label: Label
-var _sources_col: VBoxContainer
-var _dests_col: VBoxContainer
-var _selected_source_id: String = ""
-var _last_view: Dictionary = {}
+var _board: Control
+var _view: Dictionary = {}
+var _picked: String = ""
+var _buttons: Dictionary = {}
+var _notches: Dictionary = {}
 
 
-func _ready() -> void:
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(vbox)
-
-	var hint := Label.new()
-	hint.text = "Verbinde jeden Stecker mit der gleichfarbigen Buchse. Linke Spalte zuerst."
-	hint.add_theme_color_override("font_color", COLOR_TEXT_DIM)
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(hint)
-
-	_progress_label = Label.new()
-	_progress_label.text = "—"
-	_progress_label.add_theme_color_override("font_color", COLOR_ACCENT)
-	_progress_label.add_theme_font_size_override("font_size", 14)
-	vbox.add_child(_progress_label)
-
-	var hbox := HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 32)
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(hbox)
-
-	_sources_col = VBoxContainer.new()
-	_sources_col.add_theme_constant_override("separation", 10)
-	_sources_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_child(_sources_col)
-
-	_dests_col = VBoxContainer.new()
-	_dests_col.add_theme_constant_override("separation", 10)
-	_dests_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	hbox.add_child(_dests_col)
+func _build() -> void:
+	set_hint("Klick links einen Stecker an, dann rechts die passende Buchse. Farbe und Kerben müssen stimmen.")
+	_board = Control.new()
+	_board.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_board.custom_minimum_size = Vector2(0, 230)
+	_board.draw.connect(_draw_cables)
+	_board.resized.connect(_place)
+	add_child(_board)
 
 
-func set_input_callback(cb: Callable) -> void:
-	_input_callback = cb
-
-
-func apply_view(view: Dictionary) -> void:
-	if _progress_label == null:
-		return
-	_last_view = view
-	var conns: Dictionary = view.get("connections", {})
+func _show_view(view: Dictionary) -> void:
+	_view = view
+	var joined: Dictionary = view.get("connections", {})
 	var total: int = int(view.get("totalPairs", 0))
-	_progress_label.text = "Verbunden: %d / %d" % [conns.size(), total]
-
-	# Wenn unsere Selection inzwischen connected ist, droppen — der Server
-	# hat das Pair akzeptiert.
-	if _selected_source_id != "" and conns.has(_selected_source_id):
-		_selected_source_id = ""
-
-	var connected_sources: Dictionary = {}  # set
-	var connected_dests: Dictionary = {}
-	for k in conns.keys():
-		connected_sources[str(k)] = true
-		connected_dests[str(conns[k])] = true
-
-	for child in _sources_col.get_children():
-		child.queue_free()
-	for child in _dests_col.get_children():
-		child.queue_free()
-	for n in view.get("sources", []):
-		_sources_col.add_child(_build_node(n, "src", connected_sources))
-	for n in view.get("destinations", []):
-		_dests_col.add_child(_build_node(n, "dst", connected_dests))
+	set_progress(joined.size(), total, "%d von %d verbunden" % [joined.size(), total])
+	if _buttons.is_empty():
+		for entry: Dictionary in view.get("sources", []):
+			_notches[str(entry.get("color", ""))] = _notches.size() + 1
+			_add_plug(entry, "source")
+		for entry: Dictionary in view.get("destinations", []):
+			_add_plug(entry, "dest")
+		_place()
+	for key: String in _buttons:
+		var id: String = key.get_slice("|", 1)
+		var used: bool = joined.has(id) if key.begins_with("source") else id in joined.values()
+		(_buttons[key] as Button).disabled = used
+	if joined.has(_picked):
+		_picked = ""
+	_refresh()
 
 
-func _build_node(node: Dictionary, side: String, connected: Dictionary) -> Button:
-	var btn := Button.new()
-	var node_id: String = str(node.get("id", ""))
-	var color_hex: String = str(node.get("color", "#888888"))
-	btn.text = ""
-	btn.custom_minimum_size = Vector2(80, 40)
+func _add_plug(entry: Dictionary, side: String) -> void:
+	var id: String = str(entry.get("id", ""))
+	var plug: Button = UiKit.button("", "", _on_plug.bind(id, side))
+	plug.set_meta("color", str(entry.get("color", "")))
+	plug.set_meta("side", side)
+	plug.size = PLUG
+	plug.draw.connect(_draw_notches.bind(plug))
+	_board.add_child(plug)
+	_buttons["%s|%s" % [side, id]] = plug
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(color_hex) if color_hex.begins_with("#") else COLOR_NODE_BG
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(4)
-	style.set_border_width_all(2)
-	if connected.has(node_id):
-		style.border_color = COLOR_ACCENT
-	elif side == "src" and node_id == _selected_source_id:
-		style.border_color = COLOR_TEXT
+
+func _place() -> void:
+	for side: String in ["source", "dest"]:
+		var list: Array = _view.get("sources" if side == "source" else "destinations", [])
+		var gap: float = _board.size.y / maxf(1.0, list.size())
+		for i: int in list.size():
+			var plug: Button = _buttons.get("%s|%s" % [side, list[i].get("id", "")]) as Button
+			if plug == null:
+				continue
+			var x: float = 24.0 if side == "source" else _board.size.x - PLUG.x - 24.0
+			plug.size = Vector2(PLUG.x, minf(PLUG.y, gap - 8.0))
+			plug.position = Vector2(x, gap * (i + 0.5) - plug.size.y * 0.5)
+	_board.queue_redraw()
+
+
+func _refresh() -> void:
+	for key: String in _buttons:
+		var plug: Button = _buttons[key]
+		var tone: Color = UiKit.parse_color(str(plug.get_meta("color")))
+		var chosen: bool = key == "source|" + _picked
+		for state: String in ["normal", "hover", "pressed", "disabled"]:
+			var fill: Color = tone.lightened(0.2) if state == "hover" or chosen else tone
+			plug.add_theme_stylebox_override(state, UiTheme.box(fill, UiTheme.SNOW if chosen else UiTheme.INK, 4, 8, Vector2(8, 4)))
+	_board.queue_redraw()
+
+
+func _on_plug(id: String, side: String) -> void:
+	if side == "source":
+		_picked = "" if _picked == id else id
+	elif _picked == "":
+		set_status("Erst links einen Stecker wählen", UiTheme.EMBER)
 	else:
-		style.border_color = Color(1, 1, 1, 0.20)
-	btn.add_theme_stylebox_override("normal", style)
-	btn.add_theme_stylebox_override("hover", style)
-	btn.add_theme_stylebox_override("pressed", style)
-
-	btn.disabled = connected.has(node_id)
-	btn.pressed.connect(func(): _handle_tap(node_id, side, color_hex))
-	return btn
+		guess("connect", {"sourceId": _picked, "destinationId": id})
+		_picked = ""
+	_refresh()
 
 
-func _handle_tap(node_id: String, side: String, _color_hex: String) -> void:
-	if _last_view.is_empty():
-		return
-	var conns: Dictionary = _last_view.get("connections", {})
-	if side == "src":
-		if conns.has(node_id):
-			return
-		_selected_source_id = node_id
-		# Re-render: damit der "selected"-Border sofort sichtbar ist.
-		apply_view(_last_view)
-	else:
-		if _selected_source_id == "":
-			return
-		# Dest darf noch nicht verwendet sein.
-		var dest_taken: bool = false
-		for v in conns.values():
-			if str(v) == node_id:
-				dest_taken = true
-				break
-		if dest_taken:
-			return
-		var src_id := _selected_source_id
-		_selected_source_id = ""
-		if _input_callback.is_valid():
-			_input_callback.call("connect", {"sourceId": src_id, "destinationId": node_id})
+func _draw_notches(plug: Button) -> void:
+	var count: int = int(_notches.get(str(plug.get_meta("color")), 1))
+	var x: float = plug.size.x * 0.5 - count * 6.0
+	for i: int in count:
+		plug.draw_rect(Rect2(x + i * 12.0 + 3.0, plug.size.y * 0.28, 6, plug.size.y * 0.44), UiTheme.INK)
 
 
-func on_complete(_success: bool, _reason: String) -> void:
-	pass
+func _draw_cables() -> void:
+	var joined: Dictionary = _view.get("connections", {})
+	for key: Variant in joined:
+		var from: Button = _buttons.get("source|%s" % key) as Button
+		var to: Button = _buttons.get("dest|%s" % joined[key]) as Button
+		if from != null and to != null:
+			_cable(from.position + Vector2(from.size.x, from.size.y * 0.5), to.position + Vector2(0, to.size.y * 0.5), UiKit.parse_color(str(from.get_meta("color"))))
+	var held: Button = _buttons.get("source|" + _picked) as Button
+	if held != null:
+		_cable(held.position + Vector2(held.size.x, held.size.y * 0.5), _board.get_local_mouse_position(), UiKit.parse_color(str(held.get_meta("color"))))
+
+
+func _cable(a: Vector2, b: Vector2, tone: Color) -> void:
+	var curve: Curve2D = Curve2D.new()
+	var reach: float = maxf(40.0, absf(b.x - a.x) * 0.45)
+	curve.add_point(a, Vector2.ZERO, Vector2(reach, 26))
+	curve.add_point(b, Vector2(-reach, 26), Vector2.ZERO)
+	var points: PackedVector2Array = curve.tessellate(4, 6)
+	_board.draw_polyline(points, UiTheme.INK, 15.0, true)
+	_board.draw_polyline(points, tone, 8.0, true)
+
+
+func _process(_delta: float) -> void:
+	if _picked != "":
+		_board.queue_redraw()

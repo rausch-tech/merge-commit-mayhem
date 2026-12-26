@@ -1,109 +1,72 @@
-extends Control
+extends MiniGameUi
 
-# Mini-Game „sprint_trim" UI. Mirror der Browser-Implementierung in
-# static/minigames/sprint_trim.js — Spieler tippt 6 Tickets an um sie aus
-# dem Sprint zu nehmen, bis remainingPoints <= budget. Priority-Tickets
-# (rot) duerfen NICHT entfernt werden — Klick darauf ist Soft-Reset.
-#
-# View-Schema (vom Server, public_view):
-#   { tickets: [{id, title, points, priority, removed}], budget, remainingPoints }
-#
-# Input zurueck:
-#   action="toggle", params={ticketId: "t0"..."t5"}
+# Task reduce_scope: throw tickets out until the sprint fits the budget.
+# View: tickets [{id, title, points, priority, removed}], budget,
+# remainingPoints. Input: toggle {ticketId}.
 
-const COLOR_TEXT: Color = Color(0.95, 0.97, 0.99)
-const COLOR_TEXT_DIM: Color = Color(0.62, 0.70, 0.78)
-const COLOR_ACCENT: Color = Color(0.30, 0.95, 0.55)
-const COLOR_DANGER: Color = Color(0.95, 0.35, 0.35)
-const COLOR_TICKET_BG: Color = Color(0.14, 0.17, 0.22, 1.0)
-const COLOR_TICKET_REMOVED: Color = Color(0.10, 0.12, 0.16, 1.0)
-const COLOR_TICKET_PRIORITY: Color = Color(0.30, 0.10, 0.10, 1.0)
+var _load_bar: Control
+var _list: VBoxContainer
+var _points: int = 0
+var _budget: int = 1
+var _most: int = 1
+var _touched_boss: bool = false
 
-var _input_callback: Callable = Callable()
-var _hint_label: Label
-var _progress_label: Label
-var _list_container: VBoxContainer
 
-func _ready() -> void:
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(vbox)
+func _build() -> void:
+	set_hint("Der Sprint ist zu voll. Wirf Tickets raus, bis er ins Budget passt. Was der Chef will, bleibt drin.")
+	_load_bar = Control.new()
+	_load_bar.custom_minimum_size = Vector2(0, 26)
+	_load_bar.draw.connect(_draw_load)
+	add_child(_load_bar)
+	_list = UiKit.column(5)
+	add_child(UiKit.scroll(_list))
 
-	_hint_label = Label.new()
-	_hint_label.text = "Tippe Tickets an um sie aus dem Sprint zu nehmen. Rote Priority-Tickets nicht anfassen."
-	_hint_label.add_theme_color_override("font_color", COLOR_TEXT_DIM)
-	_hint_label.add_theme_font_size_override("font_size", 12)
-	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(_hint_label)
 
-	_progress_label = Label.new()
-	_progress_label.text = "—"
-	_progress_label.add_theme_color_override("font_color", COLOR_DANGER)
-	_progress_label.add_theme_font_size_override("font_size", 16)
-	vbox.add_child(_progress_label)
-
-	_list_container = VBoxContainer.new()
-	_list_container.add_theme_constant_override("separation", 4)
-	_list_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(_list_container)
-
-func set_input_callback(cb: Callable) -> void:
-	_input_callback = cb
-
-func apply_view(view: Dictionary) -> void:
-	if _progress_label == null:
-		return
-	var remaining: int = int(view.get("remainingPoints", 0))
-	var budget: int = int(view.get("budget", 0))
-	var over: bool = remaining > budget
-	_progress_label.text = "Restpunkte: %d / Sprint-Budget %d" % [remaining, budget]
-	_progress_label.add_theme_color_override(
-		"font_color", COLOR_DANGER if over else COLOR_ACCENT
-	)
-
-	for child in _list_container.get_children():
-		child.queue_free()
-
-	for t in view.get("tickets", []):
-		_list_container.add_child(_build_ticket_button(t))
-
-func _build_ticket_button(t: Dictionary) -> Button:
-	var btn := Button.new()
-	var points: int = int(t.get("points", 0))
-	var title: String = str(t.get("title", "?"))
-	var priority: bool = bool(t.get("priority", false))
-	var removed: bool = bool(t.get("removed", false))
-	var tag: String = "PRIORITY" if priority else ("OUT" if removed else "IN")
-	btn.text = "%2d SP   %-32s   [%s]" % [points, title, tag]
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.add_theme_font_size_override("font_size", 13)
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var style := StyleBoxFlat.new()
-	if priority:
-		style.bg_color = COLOR_TICKET_PRIORITY
-		style.border_color = COLOR_DANGER
-	elif removed:
-		style.bg_color = COLOR_TICKET_REMOVED
-		style.border_color = Color(1, 1, 1, 0.10)
+func _show_view(view: Dictionary) -> void:
+	_points = int(view.get("remainingPoints", 0))
+	_budget = maxi(1, int(view.get("budget", 1)))
+	_most = maxi(_most, maxi(_points, _budget))
+	var over: int = _points - _budget
+	if over > 0:
+		set_status("Noch %d Punkte zu viel" % over, UiTheme.EMBER)
 	else:
-		style.bg_color = COLOR_TICKET_BG
-		style.border_color = COLOR_ACCENT
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(4)
-	style.set_content_margin_all(8)
-	btn.add_theme_stylebox_override("normal", style)
-	btn.add_theme_stylebox_override("hover", style)
-	btn.add_theme_stylebox_override("pressed", style)
+		set_status("Passt ins Budget", UiTheme.SHIP)
+	_load_bar.queue_redraw()
+	UiKit.clear(_list)
+	for ticket: Dictionary in view.get("tickets", []):
+		_list.add_child(_ticket(ticket))
+	if _touched_boss:
+		_touched_boss = false
+		set_status("Chefsache bleibt drin. Alles zurück auf Anfang.", UiTheme.LAVA)
+		shake()
 
-	var ticket_id: String = str(t.get("id", ""))
-	btn.pressed.connect(func(): _on_ticket_pressed(ticket_id))
-	return btn
 
-func _on_ticket_pressed(ticket_id: String) -> void:
-	if _input_callback.is_valid():
-		_input_callback.call("toggle", {"ticketId": ticket_id})
+func _ticket(ticket: Dictionary) -> Button:
+	var id: String = str(ticket.get("id", ""))
+	var fixed: bool = bool(ticket.get("priority", false))
+	var out: bool = bool(ticket.get("removed", false))
+	var node: Button = row_button(UiTheme.LAVA if fixed else UiTheme.SKY, false, func() -> void:
+		_touched_boss = fixed
+		send("toggle", {"ticketId": id}))
+	var points: Label = UiKit.display(str(int(ticket.get("points", 0))), 24, UiTheme.EMBER)
+	points.custom_minimum_size = Vector2(34, 0)
+	var note: String = "Chefsache" if fixed else ("Raus" if out else "Im Sprint")
+	var tone: Color = UiTheme.LAVA if fixed else (UiTheme.MIST if out else UiTheme.SKY)
+	fill_row(node, [points, wrapping(str(ticket.get("title", "?"))), UiKit.label(note, 15, tone)])
+	if out:
+		node.modulate.a = 0.5
+	return node
 
-func on_complete(_success: bool, _reason: String) -> void:
-	pass
+
+func _draw_load() -> void:
+	var area: Vector2 = _load_bar.size
+	_load_bar.draw_rect(Rect2(Vector2.ZERO, area), UiTheme.INK)
+	var fits: bool = _points <= _budget
+	var width: float = (area.x - 6.0) * float(_points) / float(_most)
+	_load_bar.draw_rect(Rect2(3, 3, width, area.y - 6.0), UiTheme.SHIP if fits else UiTheme.LAVA)
+	var mark: float = 3.0 + (area.x - 6.0) * float(_budget) / float(_most)
+	_load_bar.draw_rect(Rect2(mark - 2.0, 0, 4, area.y), UiTheme.SNOW)
+	_load_bar.draw_string(
+		UiTheme.FONT_BOLD, Vector2(12, area.y * 0.5 + 6.0), "%d Punkte, Budget %d" % [_points, _budget],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UiTheme.INK if width > 190.0 else UiTheme.SNOW
+	)

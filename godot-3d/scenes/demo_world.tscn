@@ -4,3 +4,4 @@
 
 [node name="DemoWorld" type="Node"]
 script = ExtResource("1_demo")
+aerial = true

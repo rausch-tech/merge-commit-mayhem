@@ -10,10 +10,16 @@ config_version=5
 
 [application]
 
-config/name="Merge Conflict Mayhem (Tier 4 Demo)"
-config/version="0.4.0-demo"
+config/name="Prod is Lava"
+config/version="2.0.0"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.6", "Mobile")
+boot_splash/bg_color=Color(0.0745098, 0.0509804, 0.14902, 1)
+boot_splash/show_image=false
+config/features=PackedStringArray("4.6", "GL Compatibility")
+
+[autoload]
+
+Sfx="*res://scripts/audio/sfx.gd"
 
 [display]
 
@@ -25,6 +31,33 @@ window/stretch/mode="canvas_items"
 
 [rendering]
 
-renderer/rendering_method="mobile"
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=1
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
+limits/opengl/max_renderable_lights=48
+limits/opengl/max_lights_per_object=8
 anti_aliasing/quality/msaa_3d=2
-anti_aliasing/quality/screen_space_aa=1
+environment/defaults/default_clear_color=Color(0.02, 0.015, 0.03, 1)
+
+[shader_globals]
+
+g_focus={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_vis={
+"type": "vec4",
+"value": Vector4(0, 0, 8, 0)
+}
+g_mood={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+g_cut={
+"type": "vec4",
+"value": Vector4(-1000, 0.34, 0, 0)
+}

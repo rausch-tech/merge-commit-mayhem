@@ -1,137 +1,49 @@
-extends Control
+extends MiniGameUi
 
-# Mini-Game „release_notes" UI (write_release_notes task). Mirror von
-# static/minigames/release_notes.js — click-to-cycle: jeder Klick auf einen
-# Commit cycelt seine Kategorie durch. Submit erst aktiv wenn alle commits
-# zugewiesen sind. Server-Validation beim Submit; bei Fehler droppt er
-# alles (Soft-Reset).
-#
-# View-Schema (server public_view):
-#   { commits: [{id, message, assigned}], categories, totalCommits, assignedCount }
-#
-# Input zurueck:
-#   action="cycle", params={commitId}
-#   action="submit", params={}
+# Task write_release_notes: put every commit into the right section.
+# View: commits [{id, message, assigned}], categories, totalCommits,
+# assignedCount. Input: cycle {commitId}, submit {}.
 
-const COLOR_TEXT: Color = Color(0.95, 0.97, 0.99)
-const COLOR_TEXT_DIM: Color = Color(0.62, 0.70, 0.78)
-const COLOR_ACCENT: Color = Color(0.30, 0.95, 0.55)
-const COLOR_LINE_BG: Color = Color(0.10, 0.12, 0.16, 1.0)
-const COLOR_CAT_FEATURE: Color = Color(0.30, 0.85, 0.45)
-const COLOR_CAT_BUGFIX: Color = Color(0.45, 0.65, 0.95)
-const COLOR_CAT_BREAKING: Color = Color(0.95, 0.35, 0.35)
-const COLOR_CAT_NOPROD: Color = Color(0.95, 0.70, 0.30)
-const COLOR_CAT_UNASSIGNED: Color = Color(0.40, 0.40, 0.45)
-
-const CATEGORY_LABEL: Dictionary = {
-	"feature": "Feature",
-	"bugfix": "Bugfix",
-	"breaking": "Breaking",
-	"noprod": "Don't mention",
+const CATEGORIES: Dictionary = {
+	"feature": {"label": "Feature", "tone": UiTheme.SHIP},
+	"bugfix": {"label": "Bugfix", "tone": UiTheme.SKY},
+	"breaking": {"label": "Breaking", "tone": UiTheme.LAVA},
+	"noprod": {"label": "Verschweigen", "tone": UiTheme.GHOST},
 }
 
-var _input_callback: Callable = Callable()
-var _desc_label: Label
-var _list_container: VBoxContainer
-var _submit_btn: Button
+var _list: VBoxContainer
+var _submit: Button
 
 
-func _ready() -> void:
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(vbox)
-
-	_desc_label = Label.new()
-	_desc_label.text = "Sortiere jeden Commit. Klick wechselt durch Feature → Bugfix → Breaking → Don't mention."
-	_desc_label.add_theme_color_override("font_color", COLOR_TEXT_DIM)
-	_desc_label.add_theme_font_size_override("font_size", 12)
-	_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(_desc_label)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vbox.add_child(scroll)
-
-	_list_container = VBoxContainer.new()
-	_list_container.add_theme_constant_override("separation", 4)
-	_list_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list_container)
-
-	_submit_btn = Button.new()
-	_submit_btn.text = "Release Notes einreichen"
-	_submit_btn.disabled = true
-	_submit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_submit_btn.pressed.connect(_on_submit_pressed)
-	vbox.add_child(_submit_btn)
+func _build() -> void:
+	set_hint("Klick jeden Commit durch, bis er richtig einsortiert ist: Feature, Bugfix, Breaking oder Verschweigen.")
+	_list = UiKit.column(5)
+	add_child(UiKit.scroll(_list))
+	_submit = UiKit.button("Release Notes veröffentlichen", "PrimaryButton", func() -> void: guess("submit"))
+	add_child(_submit)
 
 
-func set_input_callback(cb: Callable) -> void:
-	_input_callback = cb
-
-
-func apply_view(view: Dictionary) -> void:
-	if _desc_label == null:
-		return
+func _show_view(view: Dictionary) -> void:
 	var assigned: int = int(view.get("assignedCount", 0))
 	var total: int = int(view.get("totalCommits", 0))
-	_desc_label.text = "Sortiere jeden Commit (%d / %d zugewiesen). Klick wechselt durch Feature → Bugfix → Breaking → Don't mention." % [assigned, total]
-
-	for child in _list_container.get_children():
-		child.queue_free()
-	for c in view.get("commits", []):
-		_list_container.add_child(_build_commit_row(c))
-
-	var all_assigned: bool = assigned >= total and total > 0
-	_submit_btn.disabled = not all_assigned
+	set_progress(assigned, total, "%d von %d einsortiert" % [assigned, total])
+	_submit.disabled = total == 0 or assigned < total
+	UiKit.clear(_list)
+	for commit: Dictionary in view.get("commits", []):
+		_list.add_child(_commit(commit))
 
 
-func _build_commit_row(commit: Dictionary) -> Button:
-	var btn := Button.new()
-	var message: String = str(commit.get("message", ""))
-	var assigned_cat: String = str(commit.get("assigned", ""))
-	var label: String = CATEGORY_LABEL.get(assigned_cat, "(klick mich)") if assigned_cat != "" else "(klick mich)"
-	btn.text = "%s   [%s]" % [message, label]
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.add_theme_font_size_override("font_size", 12)
-	btn.add_theme_color_override("font_color", COLOR_TEXT)
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = COLOR_LINE_BG
-	style.set_corner_radius_all(3)
-	style.set_content_margin_all(6)
-	style.set_border_width_all(1)
-	match assigned_cat:
-		"feature":
-			style.border_color = COLOR_CAT_FEATURE
-		"bugfix":
-			style.border_color = COLOR_CAT_BUGFIX
-		"breaking":
-			style.border_color = COLOR_CAT_BREAKING
-		"noprod":
-			style.border_color = COLOR_CAT_NOPROD
-		_:
-			style.border_color = COLOR_CAT_UNASSIGNED
-	btn.add_theme_stylebox_override("normal", style)
-	btn.add_theme_stylebox_override("hover", style)
-	btn.add_theme_stylebox_override("pressed", style)
-
-	var commit_id: String = str(commit.get("id", ""))
-	btn.pressed.connect(func(): _on_commit_pressed(commit_id))
-	return btn
-
-
-func _on_commit_pressed(commit_id: String) -> void:
-	if _input_callback.is_valid():
-		_input_callback.call("cycle", {"commitId": commit_id})
-
-
-func _on_submit_pressed() -> void:
-	if _input_callback.is_valid():
-		_input_callback.call("submit", {})
-
-
-func on_complete(_success: bool, _reason: String) -> void:
-	pass
+func _commit(commit: Dictionary) -> Button:
+	var id: String = str(commit.get("id", ""))
+	var raw: Variant = commit.get("assigned", null)
+	var category: Dictionary = CATEGORIES.get(str(raw), {"label": "Einsortieren", "tone": UiTheme.EDGE})
+	var tone: Color = category["tone"]
+	var node: Button = row_button(tone, false, func() -> void: send("cycle", {"commitId": id}))
+	var chip: PanelContainer = UiKit.panel(UiTheme.box(tone, UiTheme.INK, 2, 6, Vector2(10, 3)))
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.custom_minimum_size = Vector2(124, 0)
+	var caption: Label = UiKit.label(str(category["label"]), 15, UiTheme.INK if raw != null and str(raw) != "" else UiTheme.SNOW)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chip.add_child(caption)
+	fill_row(node, [wrapping(str(commit.get("message", ""))), chip])
+	return node

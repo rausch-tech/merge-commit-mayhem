@@ -1,161 +1,90 @@
-extends Control
+extends MiniGameUi
 
-# Mini-Game „stability_balance" UI (calm_legacy_service task). Mirror von
-# static/minigames/stability_balance.js — drei horizontale Bars (CPU, Mem,
-# Queue) muessen alle im gruenen Band [40, 60] gehalten werden. Pro Metrik
-# zwei Buttons (- / +). Server rotated jede Korrektur (cpu→mem→queue→cpu)
-# und schickt das neue public_view ueber mini_game_state.
-#
-# View-Schema (server public_view):
-#   { cpu, mem, queue, greenLow, greenHigh }
-#
-# Input zurueck:
-#   action="adjust", params={metric, direction}
-#     metric: "cpu" / "mem" / "queue"
-#     direction: "up" / "down"
+# Task calm_legacy_service: keep three values inside the green band at once.
+# View: cpu, mem, queue, greenLow, greenHigh. Input: adjust {metric,
+# direction}. Each correction nudges the next value.
 
-const COLOR_TEXT: Color = Color(0.95, 0.97, 0.99)
-const COLOR_TEXT_DIM: Color = Color(0.62, 0.70, 0.78)
-const COLOR_ACCENT: Color = Color(0.30, 0.95, 0.55)
-const COLOR_DANGER: Color = Color(0.95, 0.35, 0.35)
-const COLOR_BAR_BG: Color = Color(0.06, 0.08, 0.12)
-const COLOR_GREEN_BAND: Color = Color(0.30, 0.85, 0.45, 0.30)
-const COLOR_FILL: Color = Color(0.45, 0.65, 0.95)
-const COLOR_FILL_GREEN: Color = Color(0.30, 0.85, 0.45)
-
-const METRICS: Array = [
+const METRICS: Array[Dictionary] = [
 	{"key": "cpu", "label": "CPU"},
-	{"key": "mem", "label": "Memory"},
+	{"key": "mem", "label": "Speicher"},
 	{"key": "queue", "label": "Queue"},
 ]
 
-var _input_callback: Callable = Callable()
-var _bar_nodes: Dictionary = {}  # metric_key -> {fill, value_label, green_band, bar_inner}
+var _gauges: Dictionary = {}
+var _values: Dictionary = {}
+var _low: float = 40.0
+var _high: float = 60.0
 
 
-func _ready() -> void:
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(vbox)
-
-	var hint := Label.new()
-	hint.text = "Halte alle drei Metriken im gruenen Band [40, 60]. Jede Korrektur drueckt die naechste Metrik leicht weg."
-	hint.add_theme_color_override("font_color", COLOR_TEXT_DIM)
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(hint)
-
-	for m in METRICS:
-		vbox.add_child(_build_metric_row(m))
+func _build() -> void:
+	set_hint("Bring alle drei Werte gleichzeitig in den grünen Bereich. Jede Korrektur verschiebt auch den nächsten Wert.")
+	var box: VBoxContainer = UiKit.column(16)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(box)
+	for metric: Dictionary in METRICS:
+		box.add_child(_metric(metric))
 
 
-func set_input_callback(cb: Callable) -> void:
-	_input_callback = cb
+func _metric(metric: Dictionary) -> Control:
+	var key: String = metric["key"]
+	var line: HBoxContainer = UiKit.row(12)
+	var caption: Label = UiKit.label(str(metric["label"]), 18)
+	caption.custom_minimum_size = Vector2(84, 0)
+	line.add_child(caption)
+	line.add_child(_step(key, "down", "-"))
+	var gauge: Control = Control.new()
+	gauge.custom_minimum_size = Vector2(0, 46)
+	gauge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gauge.draw.connect(_draw_gauge.bind(gauge, key))
+	line.add_child(gauge)
+	line.add_child(_step(key, "up", "+"))
+	_gauges[key] = gauge
+	return line
 
 
-func apply_view(view: Dictionary) -> void:
-	var green_low: float = float(view.get("greenLow", 40))
-	var green_high: float = float(view.get("greenHigh", 60))
-	for m in METRICS:
-		var key: String = m["key"]
-		if not _bar_nodes.has(key):
-			continue
-		var nodes: Dictionary = _bar_nodes[key]
-		var v: float = float(view.get(key, 0.0))
-		var ratio: float = clampf(v / 100.0, 0.0, 1.0)
-		var bar_inner: Control = nodes["bar_inner"]
-		var fill: ColorRect = nodes["fill"]
-		var value_label: Label = nodes["value_label"]
-		var green_band: ColorRect = nodes["green_band"]
-		# Bar-Innen-Width ist die effektive Spannweite. Wir setzen Anchor
-		# fuer Fill (von links bis ratio) + GreenBand (greenLow..greenHigh).
-		fill.anchor_left = 0.0
-		fill.anchor_right = ratio
-		fill.offset_left = 0
-		fill.offset_right = 0
-		var in_green: bool = v >= green_low and v <= green_high
-		fill.color = COLOR_FILL_GREEN if in_green else COLOR_FILL
-		value_label.text = "%d" % int(round(v))
-		value_label.add_theme_color_override("font_color", COLOR_ACCENT if in_green else COLOR_TEXT_DIM)
-		green_band.anchor_left = green_low / 100.0
-		green_band.anchor_right = green_high / 100.0
-		green_band.offset_left = 0
-		green_band.offset_right = 0
+func _step(key: String, direction: String, glyph: String) -> Button:
+	var node: Button = UiKit.button(glyph, "", func() -> void: send("adjust", {"metric": key, "direction": direction}))
+	node.add_theme_font_size_override("font_size", 26)
+	node.custom_minimum_size = Vector2(56, 50)
+	return node
 
 
-func _build_metric_row(m: Dictionary) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var minus_btn := Button.new()
-	minus_btn.text = "-"
-	minus_btn.custom_minimum_size = Vector2(40, 32)
-	minus_btn.pressed.connect(func(): _send_adjust(str(m["key"]), "down"))
-	row.add_child(minus_btn)
-
-	# Label + Value im Wrapper.
-	var label_wrap := VBoxContainer.new()
-	label_wrap.custom_minimum_size = Vector2(80, 0)
-	var label := Label.new()
-	label.text = str(m["label"])
-	label.add_theme_color_override("font_color", COLOR_TEXT)
-	label.add_theme_font_size_override("font_size", 14)
-	label_wrap.add_child(label)
-	var value_label := Label.new()
-	value_label.text = "—"
-	value_label.add_theme_color_override("font_color", COLOR_TEXT_DIM)
-	value_label.add_theme_font_size_override("font_size", 12)
-	label_wrap.add_child(value_label)
-	row.add_child(label_wrap)
-
-	# Bar mit GreenBand + Fill.
-	var bar_outer := PanelContainer.new()
-	bar_outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar_outer.custom_minimum_size = Vector2(0, 32)
-	var outer_style := StyleBoxFlat.new()
-	outer_style.bg_color = COLOR_BAR_BG
-	outer_style.set_corner_radius_all(4)
-	outer_style.set_border_width_all(1)
-	outer_style.border_color = Color(1, 1, 1, 0.10)
-	bar_outer.add_theme_stylebox_override("panel", outer_style)
-	row.add_child(bar_outer)
-
-	var bar_inner := Control.new()
-	bar_outer.add_child(bar_inner)
-
-	var green_band := ColorRect.new()
-	green_band.color = COLOR_GREEN_BAND
-	green_band.anchor_top = 0.0
-	green_band.anchor_bottom = 1.0
-	bar_inner.add_child(green_band)
-
-	var fill := ColorRect.new()
-	fill.color = COLOR_FILL
-	fill.anchor_top = 0.0
-	fill.anchor_bottom = 1.0
-	bar_inner.add_child(fill)
-
-	var plus_btn := Button.new()
-	plus_btn.text = "+"
-	plus_btn.custom_minimum_size = Vector2(40, 32)
-	plus_btn.pressed.connect(func(): _send_adjust(str(m["key"]), "up"))
-	row.add_child(plus_btn)
-
-	_bar_nodes[str(m["key"])] = {
-		"fill": fill,
-		"value_label": value_label,
-		"green_band": green_band,
-		"bar_inner": bar_inner,
-	}
-	return row
+func _show_view(view: Dictionary) -> void:
+	_low = float(view.get("greenLow", 40))
+	_high = float(view.get("greenHigh", 60))
+	var good: int = 0
+	for metric: Dictionary in METRICS:
+		var key: String = metric["key"]
+		var value: float = float(view.get(key, 0.0))
+		if value >= _low and value <= _high:
+			good += 1
+		if not _values.has(key):
+			_values[key] = value
+		var glide: Tween = create_tween()
+		glide.tween_method(_glide.bind(key), float(_values[key]), value, 0.18)
+	set_progress(good, METRICS.size(), "%d von %d stabil" % [good, METRICS.size()])
 
 
-func _send_adjust(metric: String, direction: String) -> void:
-	if _input_callback.is_valid():
-		_input_callback.call("adjust", {"metric": metric, "direction": direction})
+func _glide(value: float, key: String) -> void:
+	_values[key] = value
+	(_gauges[key] as Control).queue_redraw()
 
 
-func on_complete(_success: bool, _reason: String) -> void:
-	pass
+func _draw_gauge(gauge: Control, key: String) -> void:
+	var area: Vector2 = gauge.size
+	var value: float = clampf(float(_values.get(key, 0.0)), 0.0, 100.0)
+	var good: bool = value >= _low and value <= _high
+	gauge.draw_rect(Rect2(Vector2.ZERO, area), UiTheme.INK)
+	var inner: Rect2 = Rect2(3, 3, area.x - 6.0, area.y - 6.0)
+	gauge.draw_rect(inner, UiTheme.SHELF)
+	var band: Rect2 = Rect2(inner.position.x + inner.size.x * _low / 100.0, inner.position.y, inner.size.x * (_high - _low) / 100.0, inner.size.y)
+	gauge.draw_rect(band, UiTheme.SHIP.darkened(0.35))
+	var x: float = inner.position.x + inner.size.x * value / 100.0
+	gauge.draw_rect(Rect2(x - 8.0, -4, 16, area.y + 8.0), UiTheme.INK)
+	gauge.draw_rect(Rect2(x - 5.0, -1, 10, area.y + 2.0), UiTheme.SHIP if good else UiTheme.EMBER)
+	var left: bool = value > 80.0
+	gauge.draw_string(
+		UiTheme.FONT_BOLD, Vector2(x - 56.0 if left else x + 14.0, area.y * 0.5 + 7.0), str(roundi(value)),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UiTheme.SNOW
+	)
