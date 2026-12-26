@@ -149,69 +149,92 @@ func _stutter_is_no_vent() -> void:
 	_check(not VentCheck.is_vent_jump(lonely, Vector2.ZERO, Vector2(900, 0), 0.05), "vents without a connection")
 
 
-func _motion(walls: Array) -> OwnMotion:
+func _motion(walls: Array, at: Vector2) -> OwnMotion:
 	var m := OwnMotion.new()
 	m.setup({"collision": walls, "size": {"width": 6000, "height": 4000}})
-	m.speed = 300.0
-	m.on_server(500, 500)
+	m.apply(_told(at, 0, 0, 0))
 	return m
 
 
-# 60 ms each way, every tenth snapshot 120 ms late, frames of uneven length.
+func _told(at: Vector2, seq: int, ticks: int, bits: int, speed: float = 300.0) -> Dictionary:
+	return {"moveSpeed": speed, "me": {"x": at.x, "y": at.y, "seq": seq, "ticks": ticks, "bits": bits}}
+
+
+# The server is a second OwnMotion that gets everything late. 60 ms each way,
+# hiccups up to 180 ms, clocks half a percent apart, a desk every 150 px to
+# scrape along, and now and then the server forgets the keys (meeting).
 func _walking_is_smooth_on_a_bad_line() -> void:
-	var m: OwnMotion = _motion([[0, 0, 10, 10]])
+	var desks: Array = []
+	for i: int in 400:
+		desks.append([(i % 20) * 150 + 7 * (i % 3), (i / 20) * 150, (i % 20) * 150 + 70, (i / 20) * 150 + 48])
+	var start := Vector2(1310, 1310)
+	var m: OwnMotion = _motion(desks, start)
+	var server: OwnMotion = _motion(desks, start)
+	server.speed = 300.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var server := Vector2(500, 500)
-	var told: Array = []      # [arrival at the server, bits]
-	var mail: Array = []      # [arrival at the client, position]
-	var bits: int = 0
+	var up: Array = []
+	var down: Array = []
+	var held := Vector3i.ZERO    # seq, ticks, bits
 	var t: float = 0.0
 	var tick: float = 0.0
-	var last_mail: float = 0.0
-	var worst: float = 0.0
-	while t < 12.0:
-		var dt: float = rng.randf_range(0.014, 0.03)
+	var next: float = 0.0
+	var forget: float = 7.0
+	var fastest: float = 0.0
+	var snaps: int = 0
+	var apart: float = 0.0
+	while t < 120.0:
+		var dt: float = rng.randf_range(0.007, 0.03)
 		t += dt
-		var want: int = 0 if t > 10.0 else [8, 8, 10, 2, 4, 5][int(t / 1.7) % 6]
-		if want != m.bits:
-			told.append([t + 0.06, want])
-			m.bits = want
+		if t > next or t > 118.0:
+			next = t + rng.randf_range(0.1, 2.5)
+			var want: int = [1, 2, 4, 8, 5, 9, 6, 10, 0][rng.randi() % 9] if t < 118.0 else 0
+			if want != m.bits:
+				m.bits = want
+				m.seq += 1
+				up.append([maxf(t + 0.06, up[-1][0] if not up.is_empty() else 0.0), m.seq, want])
 		while tick < t:
-			tick += 0.05
-			while not told.is_empty() and told[0][0] <= tick:
-				bits = told.pop_front()[1]
-			var dir := Vector2(int(bits & 8 != 0) - int(bits & 4 != 0), int(bits & 2 != 0) - int(bits & 1 != 0))
-			server += dir.normalized() * 15.0
-			last_mail = maxf(last_mail, tick + (0.18 if rng.randf() < 0.1 else 0.06))
-			mail.append([last_mail, server])
-		while not mail.is_empty() and mail[0][0] <= t:
-			var p: Vector2 = mail.pop_front()[1]
-			m.on_server(p.x, p.y)
+			tick += 0.05025
+			while not up.is_empty() and up[0][0] <= tick:
+				held = Vector3i(up[0][1], 0, up.pop_front()[2])
+			if tick > forget:
+				forget += 9.0
+				held.z = 0
+			held.y += 1
+			server._walk(held.z)
+			var due: float = tick + (0.24 if rng.randf() < 0.1 else rng.randf_range(0.06, 0.07))
+			down.append([maxf(due, down[-1][0] if not down.is_empty() else 0.0), _told(Vector2(server._x, server._y), held.x, held.y, held.z)])
 		var before := Vector2(m.x, m.y)
+		while not down.is_empty() and down[0][0] <= t:
+			if m.apply(down.pop_front()[1]):
+				m.seq += 1
+				up.append([t + 0.06, m.seq, m.bits])
 		m.advance(dt)
-		if m.walking:
-			worst = maxf(worst, absf(before.distance_to(Vector2(m.x, m.y)) / dt - 300.0))
-	_check(worst < 60.0, "the pace stays even, worst %.0f px/s off" % worst)
-	_check(server.distance_to(Vector2(m.x, m.y)) < 8.0, "both end at the same spot, %.1f px apart" % server.distance_to(Vector2(m.x, m.y)))
+		var moved: float = before.distance_to(Vector2(m.x, m.y))
+		fastest = maxf(fastest, moved / dt)
+		snaps += int(moved > 40.0)
+		apart = maxf(apart, Vector2(m.x, m.y).distance_to(Vector2(server._x, server._y)))
+	_check(snaps == 0, "no jumps, got %d" % snaps)
+	_check(apart < 130.0, "never further ahead than the round trip explains, %.0f px" % apart)
+	_check(Vector2(m.x, m.y).distance_to(Vector2(server._x, server._y)) < 1.0, "both end at the same spot")
+	print("INFO  fastest %.0f px/s, widest %.0f px" % [fastest, apart])
 
 
 func _walls_and_vents_hold_the_own_figure() -> void:
-	var m: OwnMotion = _motion([[600, 0, 616, 4000]])
+	var m: OwnMotion = _motion([[600, 0, 616, 4000]], Vector2(570, 500))
 	m.bits = 8 | 2
-	for i in 30:
-		m.on_server(m.x, m.y)
+	m.seq = 1
+	for i: int in 20:
 		m.advance(0.02)
 	_check(is_equal_approx(m.x, 580.0) and m.y > 550.0, "slides along the wall, at %.1f, %.1f" % [m.x, m.y])
-	m.on_server(3000, 900)
+	m.apply(_told(Vector2(3000, 900), 1, 8, 10, 0.0))
 	_check(m.x == 3000.0 and m.y == 900.0, "a vent moves the figure at once")
-	m.speed = 0.0
 	m.advance(0.05)
 	_check(m.x == 3000.0 and not m.walking, "held in place while the server says so")
-	m.speed = 300.0
-	for i in 100:
+	_check(m.apply(_told(Vector2(3000, 900), 1, 9, 0)), "forgotten keys are sent again")
+	for i: int in 100:
 		m.advance(0.02)
-	_check(m.x < 3400.0, "a dead connection stops the figure, at %.0f" % m.x)
+	_check(m.x < 3320.0, "a dead connection stops the figure, at %.0f" % m.x)
 
 
 # Lost, bundled and doubled snapshots: playback never stands still.

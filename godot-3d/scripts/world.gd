@@ -236,6 +236,7 @@ func _process(delta: float) -> void:
 	if not _ready_done:
 		return
 	players.motion.bits = _input.sent_bits()
+	players.motion.seq = _input.seq()
 	players.tick(delta)
 	var anchor: Character = players.anchor()
 	_update_proximity()
@@ -432,7 +433,8 @@ func _set_role(info: Dictionary) -> void:
 
 func _apply_private(payload: Dictionary) -> void:
 	private_state = payload
-	players.motion.speed = float(payload.get("moveSpeed", 0.0))
+	if players.motion.apply(payload):
+		_input.resend()
 	_proximity.takedown_ready = float(payload.get("takedownCooldownRemaining", 0.0)) <= 0.0
 	var mates: Dictionary = {}
 	if _proximity.is_chaos:

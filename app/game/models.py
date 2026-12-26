@@ -38,6 +38,10 @@ class Player(BaseModel):
     x: float = 0.0
     y: float = 0.0
     input_state: InputState = Field(default_factory=InputState)
+    # Number of the client's last input and the movement ticks since it came in.
+    # The client replays only what it did after that, see own_motion.gd.
+    input_seq: int = 0
+    input_ticks: int = 0
     joined_at: float = Field(default_factory=time.monotonic)
     # Tier 3.5: lobby preference (one of the release-team role ids, or None).
     # Server respects best-effort during _assign_roles; ignored for chaos.

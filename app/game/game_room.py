@@ -605,13 +605,15 @@ class GameRoom:
 
     # --- input + tick ------------------------------------------------------
 
-    def apply_input(self, player_id: str, input_state: InputState) -> None:
+    def apply_input(self, player_id: str, input_state: InputState, seq: int = 0) -> None:
         # Ghosts (is_alive=False) are allowed to send input - they keep moving
         # as spectators. Disconnected players still cannot.
         player = self.players.get(player_id)
         if player is None or not player.is_connected:
             return
         player.input_state = input_state
+        player.input_seq = seq
+        player.input_ticks = 0
 
     def tick(self, dt: float) -> None:
         self.tick_count += 1
@@ -852,7 +854,8 @@ class GameRoom:
             "abilityUsed": ability_used,
             "visionRadius": self.perception.vision_radius_for(player_id),
             "inLava": p is not None and self.meltdown.is_in_lava(p),
-            "moveSpeed": round(self._movement_ctl.move_speed_for(player_id), 2),
+            "moveSpeed": self._movement_ctl.move_speed_for(player_id),
+            "me": self._movement_ctl.confirmed_for(player_id),
             "chaosMates": self.chaos_mates_of(player_id),
         }
 

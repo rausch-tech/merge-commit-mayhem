@@ -56,6 +56,7 @@ class MovementController:
         """Per-tick step loop. Called from GameRoom.tick() while in PLAYING."""
         room = self._room
         for player in room.players.values():
+            player.input_ticks += 1
             # Tier 3.1: a player inside a mini-game is locked in place - their
             # WASD inputs are ignored until the session ends.
             if player.id in room.active_mini_games:
@@ -159,6 +160,20 @@ class MovementController:
             return 0.0
         # Ghosts ignore the slow-down sabotages.
         return self.current_speed_for(player_id) if player.is_alive else NORMAL_SPEED
+
+    def confirmed_for(self, player_id: str) -> dict | None:
+        """Where the player stands, unrounded, and which input led there."""
+        player = self._room.players.get(player_id)
+        if player is None:
+            return None
+        held = player.input_state
+        return {
+            "x": player.x,
+            "y": player.y,
+            "seq": player.input_seq,
+            "ticks": player.input_ticks,
+            "bits": held.up | held.down << 1 | held.left << 2 | held.right << 3,
+        }
 
     # --- vents (chaos-only teleport) -----------------------------------------
 

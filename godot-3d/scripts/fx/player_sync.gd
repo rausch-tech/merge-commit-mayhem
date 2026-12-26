@@ -57,7 +57,6 @@ func _apply_player(id: String, p: Dictionary) -> void:
 	ch.push_snapshot(clock.head, float(p.get("x", 0)), float(p.get("y", 0)))
 	if id == local_id:
 		motion.alive = ch.is_alive
-		motion.on_server(float(p.get("x", 0)), float(p.get("y", 0)))
 		if _known_local and _local_alive and not ch.is_alive:
 			local_died.emit()
 		_local_alive = ch.is_alive

@@ -708,7 +708,8 @@ def _handle_start(room: GameRoom, player_id: str, msg: StartGame) -> None:
 
 def _handle_input(room: GameRoom, player_id: str, msg: PlayerInput) -> None:
     p = msg.payload
-    room.apply_input(player_id, InputState(up=p.up, down=p.down, left=p.left, right=p.right))
+    held = InputState(up=p.up, down=p.down, left=p.left, right=p.right)
+    room.apply_input(player_id, held, p.seq)
 
 
 def _handle_mini_game_input(room: GameRoom, player_id: str, msg: MiniGameInput) -> None:
