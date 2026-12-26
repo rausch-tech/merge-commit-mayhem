@@ -1,6 +1,6 @@
 # HOWTO: Eine neue Sabotage hinzufügen
 
-Step-by-step für den Fall, dass du eine 9. Sabotage ergänzen willst (nach den 8 existierenden). Der Server-Code, der Map-Editor und der Browser-Client müssen alle mitziehen.
+Step-by-step für den Fall, dass du eine 10. Sabotage ergänzen willst (nach den 9 existierenden). Der Server-Code, der Map-Editor und der Browser-Client müssen alle mitziehen.
 
 > **Architektur-Erinnerung:** Backend ist autoritativ. Wenn du eine neue Sabotage baust, schreibt sich der Effekt in `SabotagesController.trigger`, nicht im Frontend. Das Frontend zeigt nur den Button + Cooldown.
 
@@ -23,7 +23,7 @@ SabotageDefinition(
 
 Pflichtfelder: `id`, `title`, `cooldown_seconds`. Alles andere hat Defaults.
 
-**Convention:** `trigger_object_types` ist Pflicht in der Praxis — ohne wird die Sabotage nur auf Maps ohne typed-anchors (legacy-Pfad) triggerbar. Heißt: **immer setzen**, sonst kommt sie auf der `default.json` nicht zur Geltung.
+**Convention:** `trigger_object_types` ist Pflicht in der Praxis - ohne wird die Sabotage nur auf Maps ohne typed-anchors (legacy-Pfad) triggerbar. Heißt: **immer setzen**, sonst kommt sie auf den mitgelieferten Maps nicht zur Geltung.
 
 ## 2. Effekt in `app/game/controllers/sabotages.py`
 
@@ -35,14 +35,14 @@ In `SabotagesController.trigger()`:
 Wenn die Sabotage einen **Repair-Pfad** braucht (wie `lights_out` und `comms_outage`), ergänze:
 
 - den `elif` in `SabotagesController.repair()`,
-- entweder ein `SabotagePanel` ODER ein `MapObject` mit `sabotageRepairId` gesetzt in `maps/default.json` (siehe `docs/maps.md`),
+- entweder ein `SabotagePanel` ODER ein `MapObject` mit `sabotageRepairId` in der Map (siehe `docs/maps.md`). Fehlt beides, wählt der Server eine Ersatzstelle (`app/game/map_layout.py`),
 - den active-Flag-Block in `SabotagesController.tick()`.
 
 Wenn die Sabotage nur einmalig wirkt (wie `merge_conflict_storm`), ist nichts davon nötig.
 
 ## 3. Map-Anchor (MapObject mit `objectType`)
 
-Empfohlen: in `maps/default.json` einen `MapObject` mit `objectType: "<dein_neuer_type>"` ergänzen — z.B. ein `desk` mit `objectType: "dev_chair"`. Der Server iteriert sowohl `taskAnchors` als auch `mapObjects` für das Object-Binding, beides funktioniert.
+Empfohlen: in `maps/office_complex.json` (Standard-Map) und den anderen Maps einen `MapObject` mit `objectType: "<dein_neuer_type>"` ergänzen - z.B. ein `desk` mit `objectType: "dev_chair"`. Der Server iteriert sowohl `taskAnchors` als auch `mapObjects` für das Object-Binding, beides funktioniert.
 
 Legacy-Pfad: `taskAnchor`-Eintrag mit `objectType` setzen (für Maps ohne MapObjects).
 
@@ -50,7 +50,7 @@ Legacy-Pfad: `taskAnchor`-Eintrag mit `objectType` setzen (für Maps ohne MapObj
 
 ## 4. Frontend-Button
 
-`static/sabotages.js` rendert die Buttons aus dem Server-state (`game_state.sabotages[]`). **Keine Änderung nötig** — wenn der Server eine neue ID liefert, wird sie automatisch gerendert. Falls du einen passenden Icon-Text willst, ergänze einen Mapping-Entry in der gleichen Datei.
+`static/sabotages.js` rendert die Buttons aus dem Server-state (`game_state.sabotages[]`). **Keine Änderung nötig** - wenn der Server eine neue ID liefert, wird sie automatisch gerendert. Anzeigename und Icon ergänzt du in `static/sabotages.js` (`TITLE_LABELS`) und `static/sprites.js`, für den Godot-Client in `godot-3d/scripts/ui/ui_text.gd`.
 
 ## 5. Tests
 
@@ -60,7 +60,7 @@ Pflicht: Ein neuer Test in `tests/test_sabotages.py`, der:
 2. `room.apply_sabotage(chaos_id, "rubber_duck_panic")` aufruft.
 3. Den erwarteten Effekt prüft (z.B. `room.incidents == 15`).
 
-**Common gotcha:** Ohne `snap_to_object_for_sabotage` kommt `NOT_NEAR_OBJECT` — Object-Binding gilt für alle typed-anchor-Maps.
+**Common gotcha:** Ohne `snap_to_object_for_sabotage` kommt `NOT_NEAR_OBJECT` - Object-Binding gilt für alle typed-anchor-Maps.
 
 ## 6. CI-Gate-Run
 
@@ -75,9 +75,9 @@ Wenn das durchläuft, ist die Sabotage live nach Merge auf `main`.
 
 ## Wo nichts geändert werden muss
 
-- `app/protocol.py` — Sabotagen sind generisch (id + cooldown + active-Flag). Keine neuen Pydantic-Models nötig.
-- `app/game/game_room.py` — der Cleanup-Slice hat alle Sabotage-Logik in den Controller verschoben. Falls du was in `game_room.py` editieren willst, nochmal überlegen ob es nicht in `controllers/sabotages.py` gehört.
-- `static/render.js` — Sabotage-Render-Layer (Lights-Out-Vignette, Slack-Down-Banner) ist bereits implementiert für die etablierten Effekte. Eine neue Sabotage ohne neuen Render-Effekt braucht nichts.
+- `app/protocol.py`: Sabotagen sind generisch (id + cooldown + active-Flag). Keine neuen Pydantic-Models nötig.
+- `app/game/game_room.py`: der Cleanup-Slice hat alle Sabotage-Logik in den Controller verschoben. Falls du was in `game_room.py` editieren willst, nochmal überlegen ob es nicht in `controllers/sabotages.py` gehört.
+- `static/render.js` und `godot-3d/scripts/fx/` - die bekannten Effekte (Licht aus, Slack-Down, Kernschmelze) sind fertig. Eine neue Sabotage ohne neuen Render-Effekt braucht nichts.
 
 ---
 
@@ -87,7 +87,7 @@ Ein typischer "neue-Sabotage"-PR berührt:
 
 - `app/game/sabotages.py`: +9 LoC (eine `SabotageDefinition`)
 - `app/game/controllers/sabotages.py`: +4 LoC (Effekt + Event-emit)
-- `maps/default.json`: +1 LoC (oder 0 wenn bestehender object_type)
+- `maps/*.json`: +1 LoC pro Map (oder 0 wenn bestehender object_type)
 - `tests/test_sabotages.py`: +15 LoC (ein Test)
 
-Total ~30 Zeilen. Wenn dein Diff größer ist, hast du wahrscheinlich Spiellogik in den Client gedrückt — zurück zum Backend.
+Total ~30 Zeilen. Wenn dein Diff größer ist, hast du wahrscheinlich Spiellogik in den Client gedrückt - zurück zum Backend.

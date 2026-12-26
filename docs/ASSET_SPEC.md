@@ -1,8 +1,8 @@
-# Asset-Spec — Godot 3D Client
+# Asset-Spec: Godot 3D Client
 
 > **Zweck:** Konventions-Dokument für die Asset-Pipeline. Definiert
 > verbindlich, in welchem Format neue 3D-Meshes ins Repo landen, damit
-> Editor-3D-Vorschau und Godot-Client beide automatisch upgepicken —
+> Editor-3D-Vorschau und Godot-Client beide automatisch upgepicken -
 > ohne pro Asset einen Code-Patch.
 >
 > **Status:** Pipeline ist live (25/25 Kinds gestaged via KayKit-Default-
@@ -21,13 +21,13 @@ mit `category`, `label`, `default_size`, `blocks_movement`, `browser_2d`
 
 Vier Konsumenten lesen die Datei live:
 
-1. **Backend** — Pydantic-Validator auf `MapObject.kind` rejected
+1. **Backend**: Pydantic-Validator auf `MapObject.kind` rejected
    unbekannte Kinds (`app/game/kinds_registry.py`).
-2. **Editor-Palette** — `static/editor/editor-kinds.js` baut die
+2. **Editor-Palette**: `static/editor/editor-kinds.js` baut die
    Tool-Palette aus dem Registry.
-3. **Browser-Renderer** — `static/render.js` zeichnet 2D-Boxen mit der
+3. **Browser-Renderer**: `static/render.js` zeichnet 2D-Boxen mit der
    `browser_2d`-Style-Info.
-4. **Godot-Client** — `godot-3d/scripts/map_builder.gd` lädt die in
+4. **Godot-Client**: `godot-3d/scripts/map_builder.gd` lädt die in
    `godot_asset` referenzierten `.gltf`-Files; fehlende Pfade fallen
    auf eine farbige Box zurück.
 
@@ -45,7 +45,7 @@ Vier Konsumenten lesen die Datei live:
 | Schema          | [`docs/maps.md`](maps.md)                                        |
 | Asset-Files     | `godot-3d/assets/` (3D), `images/` (2D)                          |
 | Lizenzen        | [`ASSET_LICENSE.md`](../ASSET_LICENSE.md)                        |
-| Pydantic-Modell | [`app/game/game_map.py`](../app/game/game_map.py) — `MapObject`  |
+| Pydantic-Modell | [`app/game/game_map.py`](../app/game/game_map.py) - `MapObject`  |
 | Server-Endpoint | `GET /api/kinds` (Live unter https://prod-is-lava.dev/api/kinds) |
 
 ---
@@ -87,7 +87,7 @@ godot-3d/
 spiegeln die Editor-Palette-Gruppen aus `kinds.json`. Subdirs unter
 `assets/` sind Lower-Snake-Case der Category.
 
-**Keine Asset-ZIPs im Repo** — die Quell-Packs (KayKit, Quaternius,
+**Keine Asset-ZIPs im Repo** - die Quell-Packs (KayKit, Quaternius,
 Kenney) liegen außerhalb des Repos und sind in `ASSET_LICENSE.md`
 verlinkt. Nur die tatsächlich genutzten Files landen im Repo.
 
@@ -116,10 +116,10 @@ verlinkt. Nur die tatsächlich genutzten Files landen im Repo.
 ### Material- und Texture-Naming
 
 - **Atlas-Texturen:** `<pack>bits_texture.png` (z.B.
-  `furniturebits_texture.png`) — bleibt mit dem KayKit-Naming
+  `furniturebits_texture.png`) - bleibt mit dem KayKit-Naming
   kompatibel, vermeidet Renames.
-- **Per-Asset-Texturen:** `<asset_id>_albedo.png`, `<asset_id>_normal.png`
-  — nur wenn nicht über einen Atlas geteilt.
+- **Per-Asset-Texturen:** `<asset_id>_albedo.png`, `<asset_id>_normal.png` -
+  nur wenn nicht über einen Atlas geteilt.
 
 ---
 
@@ -154,7 +154,7 @@ Konsequenzen:
 
 - Mesh-Größe in Blender muss diesem Maßstab entsprechen. Eine
   realistische Schreibtisch-Höhe (~0.75 m IRL) ist im Godot-Coord-System
-  einfach **0.75 Y-Units**. Schau auf `kinds.json:default_size` — die
+  einfach **0.75 Y-Units**. Schau auf `kinds.json:default_size` - die
   Werte sind in **Server-Pixeln**, multipliziert mit 0.01 ergibt die
   Footprint-Größe.
 - Charakter-Größe: Kenney Mini Characters sind klein (~30 cm raw), wir
@@ -173,10 +173,10 @@ Pro Mesh ist ein realistisches Budget:
 | **Hero-Asset**         | ~5000    | Coffee-Maschine, charakteristischer Body |
 | **Standard-Furniture** | ~2000    | Desk, Chair, Cabinet                     |
 | **Decor**              | ~500     | Plant, Picture-Frame, Rug                |
-| **Player-Character**   | ~3000    | Kenney Mini ist ~1500 — gutes Beispiel   |
+| **Player-Character**   | ~3000    | Kenney Mini ist ~1500 - gutes Beispiel   |
 
-Begründung: Web-Export-Build muss mobile-renderer-tauglich bleiben. Der
-3D-Editor-Preview rendert dieselben Files via Three.js — gleiche
+Begründung: Web-Export-Build muss WebGL-2-tauglich bleiben. Der
+3D-Editor-Preview rendert dieselben Files via Three.js - gleiche
 Constraints.
 
 **Materials:** PBR mit `baseColor + metallic + roughness`. Ein
@@ -215,11 +215,11 @@ switch", den keine der 25 existierenden Kinds abdeckt):
    gemerged + deployed ist. Kein zusätzlicher Code-Touch.
 
 **`browser_2d.label`-Konvention:** ≤ 7 Zeichen, all-caps, sinngebend.
-Leerstring (`""`) bedeutet "kein Label, nur Farbe" — für Decor-Kinds
+Leerstring (`""`) bedeutet "kein Label, nur Farbe" - für Decor-Kinds
 wo das Label visuell stört.
 
 **`godot_asset = null`** ist erlaubt während die Asset-Pipeline
-hochfährt — der Kind ist dann im Editor-Palette wählbar, rendert aber
+hochfährt - der Kind ist dann im Editor-Palette wählbar, rendert aber
 als Box. Sobald das Mesh kommt, Pfad eintragen.
 
 ---
@@ -241,10 +241,10 @@ gh pr create --title "feat(assets): <kategorie> meshes" --body ...
 
 CI-Gates die für Assets relevant sind:
 
-- **prettier** — JSON-Format der `kinds.json`
-- **pytest** — `tests/test_kinds_registry.py:test_all_repo_maps_round_trip`
+- **prettier**: JSON-Format der `kinds.json`
+- **pytest**: `tests/test_kinds_registry.py:test_all_repo_maps_round_trip`
   prüft dass alle existierenden Maps weiterhin validieren
-- **godot-check** — Headless-Parse-Check der GDScripts (sollte
+- **godot-check**: Headless-Parse-Check der GDScripts (sollte
   unbeeinflusst sein, weil keine Code-Änderungen)
 
 **Asset-File-Größe:** Single-Mesh `.gltf+.bin` typisch 50–200 KB. Wenn
@@ -279,11 +279,11 @@ Wenn ein Asset Probleme im Live macht (z.B. zu hoher Polycount, Crash
 im Web-Export):
 
 1. **Nicht das `kinds.json`-Schema brechen.** Top-Level-Key bleibt
-   stehen. Setze stattdessen `godot_asset: null` — Editor + Godot
+   stehen. Setze stattdessen `godot_asset: null` - Editor + Godot
    fallen automatisch auf Box-Fallback zurück.
 2. PR mit JSON-Patch reicht; das alte Mesh-File kann erstmal im Repo
    bleiben (Cleanup separat).
-3. Maps mit dem betroffenen Kind funktionieren weiter — sie zeigen
+3. Maps mit dem betroffenen Kind funktionieren weiter - sie zeigen
    Boxen statt Meshes, aber das Schema validiert.
 
 ---

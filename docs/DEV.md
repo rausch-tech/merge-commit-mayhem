@@ -10,7 +10,7 @@ Alles was du brauchst, um lokal zu hacken, zu testen, und einen PR aufzumachen.
 | --------------- | ------------------------------------------------------------------------------------- |
 | **Python 3.12** | Wenn `uv` installiert ist, kümmert er sich darum: `uv python install 3.12`            |
 | **uv**          | `curl -LsSf https://astral.sh/uv/install.sh \| sh` (siehe https://docs.astral.sh/uv/) |
-| **Node.js 20+** | Optional (nur für Prettier). `nvm install 20` oder via Distro-Paket.                  |
+| **Node.js 20+** | Für Frontend-Tests und Prettier. `nvm install 20` oder via Distro-Paket.              |
 | **Git**         | sollte da sein                                                                        |
 
 ---
@@ -29,7 +29,7 @@ uv sync
 uv run pre-commit install
 ```
 
-Nach `uv sync` hast du eine `.venv/` mit Python 3.12 + allen Deps. Du musst die nie selbst aktivieren — `uv run` macht das automatisch.
+Nach `uv sync` hast du eine `.venv/` mit Python 3.12 + allen Deps. Du musst die nie selbst aktivieren - `uv run` macht das automatisch.
 
 ---
 
@@ -47,9 +47,11 @@ Browser: http://localhost:8000
 
 Drei Browser-Tabs mit selber URL, unterschiedliche Namen, gleicher Raumcode (`ABCD`). Erster Tab ist Host, sieht „Runde starten".
 
-### Solo testen (Demo-Mode)
+### Solo testen
 
-Im Lobby-Bildschirm „Demo-Mode" anhaken vor Start. Solo-Spieler bekommt automatisch die Chaos-Rolle, sieht Sabotage-Buttons, kann alle Mechaniken alleine testen.
+„Solo gegen Bots" auf dem Startbildschirm füllt den Raum und startet sofort. Mit dem Übungsmodus in der Lobby bist du sicher Chaos-Agent.
+
+Den 3D-Client unter `/godot/` liefert der Server nur aus, wenn `scripts/godot-web-export.sh` gelaufen ist.
 
 ---
 
@@ -71,8 +73,6 @@ uv run pytest tests/test_voting.py::test_majority_vote_eliminates_target -v
 # Test bricht ab beim ersten Fail (-x)
 uv run pytest -x
 ```
-
-Aktuell: ~714 Backend-Tests + ~109 Frontend-Tests (vitest, happy-dom).
 
 ```bash
 # Frontend-Tests
@@ -133,7 +133,7 @@ git add ... && git commit -m "..."
 # Wenn fertig: in Hauptpfad mergen + worktree weg
 cd <repo-root>
 git merge --ff-only slice/<kurztitel>
-git push origin main
+git push origin main              # löst einen Deploy aus
 git worktree remove .worktrees/<branch-basename>
 git branch -d slice/<kurztitel>
 
@@ -190,14 +190,14 @@ Common types: `feat`, `fix`, `docs`, `chore`, `test`, `refactor`, `style`, `perf
 ### Neue Task implementieren
 
 1. `app/game/tasks.py`: Definition zur `TASK_DEFINITIONS`-Liste hinzufügen
-2. `maps/default.json`: Position in `taskAnchors` setzen (innerhalb des Raum-Rechtecks)
+2. `maps/*.json`: Position in `taskAnchors` oder als MapObject setzen (Standard-Map ist `office_complex`)
 3. `static/sprites.js`: Sprite-Mapping in `SPRITES` ergänzen (Sheet `ui_icon_set.png`)
 4. Test in `tests/test_tasks.py` (oder erweitern)
 
 ### Neue Sabotage implementieren
 
 1. `app/game/sabotages.py`: `SabotageDefinition` zur Liste hinzufügen
-2. `app/game/game_room.py:apply_sabotage`: Effekt-Branch
+2. `app/game/controllers/sabotages.py`: Effekt-Branch (ausführlich: [`HOWTO-SABOTAGE.md`](HOWTO-SABOTAGE.md))
 3. `static/sprites.js`: Icon-Mapping (Sheet `sabotage_icons.png`)
 4. `static/sabotages.js:TITLE_LABELS`: Anzeige-Name
 5. Test in `tests/test_sabotages.py`
@@ -225,8 +225,8 @@ Pytest-Konventionen:
 
 - File-Name: `test_*.py`
 - Funktions-Name: `test_*`
-- Tests sind unabhängig — keine Reihenfolge-Annahmen
-- Keine Mocks für `GameRoom` — nutze die echte Klasse, ist günstig genug
+- Tests sind unabhängig - keine Reihenfolge-Annahmen
+- Keine Mocks für `GameRoom` - nutze die echte Klasse, ist günstig genug
 
 ---
 
@@ -246,7 +246,7 @@ pkill -f "uvicorn.*app.main"
 
 ### Tests hängen unendlich
 
-Wahrscheinlich ein WebSocket-Test ohne `with TestClient(app) as client:` — siehe Architektur-Doc Abschnitt 8. Lifespan läuft nicht, Tick-Loop fehlt, Tests warten auf Messages die nie kommen. Fix: Test mit `with`-Statement umbauen.
+Wahrscheinlich ein WebSocket-Test ohne `with TestClient(app) as client:` - siehe Architektur-Doc Abschnitt 8. Lifespan läuft nicht, Tick-Loop fehlt, Tests warten auf Messages die nie kommen. Fix: Test mit `with`-Statement umbauen.
 
 ### CI rot, lokal grün
 
@@ -284,7 +284,7 @@ gh pr checkout <num>            # PR-Branch lokal auschecken
 
 # Secrets (für CI/Deploy)
 gh secret list
-gh secret set EC2_HOST --body "3.78.184.97"
+gh secret set COOLIFY_TOKEN       # fragt den Wert ab, siehe DEPLOY.md
 
 # Repo im Browser
 gh browse                       # aktueller Branch

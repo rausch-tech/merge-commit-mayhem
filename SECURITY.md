@@ -4,7 +4,7 @@
 
 Merge Conflict Mayhem ist ein aktiv entwickelter Showcase. Es gibt bisher kein
 formales Release-Schema; Sicherheits-Fixes laufen direkt auf `main` und werden
-von dort automatisch auf die Test-Server-Instanz deployed.
+von dort automatisch ausgerollt.
 
 ## Reporting a Vulnerability
 
@@ -37,7 +37,7 @@ Out of Scope:
 
 - Selbst-DoS (z. B. eigenen Browser-Tab überlasten)
 - Social-Engineering ohne technischen Vektor
-- Schwachstellen in Third-Party-Assets (KayKit, Soundpacks) — bitte direkt
+- Schwachstellen in Third-Party-Assets (KayKit, Soundpacks), bitte direkt
   beim Asset-Autor melden
 
 ## Hall of Fame
