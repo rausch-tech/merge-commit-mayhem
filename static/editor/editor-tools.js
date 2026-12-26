@@ -422,7 +422,7 @@ export class DoorTool {
       return;
     }
     if (!Array.isArray(ctx.map.doors)) ctx.map.doors = [];
-    // Clamp position so a default-width door fits on the edge — otherwise
+    // Clamp position so a default-width door fits on the edge - otherwise
     // the door visualizer would draw outside the wall.
     const half = Math.floor(DOOR_DEFAULT_WIDTH / 2);
     const minPos = edge.start + half;

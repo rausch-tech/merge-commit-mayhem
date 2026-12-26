@@ -1,4 +1,4 @@
-// Tier 3.5 — LogFilter renderer.
+// LogFilter renderer.
 //
 // View shape (server public_view):
 //   { lines: [{id, level, message, marked}], totalErrors, markedErrors }
@@ -20,11 +20,11 @@ export class LogFilterRenderer {
   }
 
   onStart(view) {
-    this.root.innerHTML = "";
+    this.root.replaceChildren();
     this.root.classList.add("mini-game-log-root");
     const desc = document.createElement("p");
     desc.className = "mini-game-progress";
-    desc.textContent = "Markiere alle ERROR-Zeilen. Klick auf WARN/INFO setzt zurueck.";
+    desc.textContent = "Markiere alle ERROR-Zeilen. Klick auf WARN/INFO setzt zurück.";
     this.progressEl = document.createElement("p");
     this.progressEl.className = "mini-game-progress";
     this.listEl = document.createElement("ul");
@@ -38,7 +38,7 @@ export class LogFilterRenderer {
   onUpdate(view) {
     if (!this.listEl) return;
     this.progressEl.textContent = `${view.markedErrors} / ${view.totalErrors} ERRORs markiert`;
-    this.listEl.innerHTML = "";
+    this.listEl.replaceChildren();
     for (const line of view.lines) {
       const li = document.createElement("li");
       li.className =

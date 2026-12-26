@@ -9,6 +9,7 @@ const TITLE_LABELS = {
   flaky_tests: "Flaky Tests",
   lights_out: "PagerDuty-Storm",
   comms_outage: "Slack-Down",
+  prod_meltdown: "Prod ist Lava",
 };
 
 export class SabotagePanel {
@@ -18,7 +19,7 @@ export class SabotagePanel {
     this.buttons = new Map(); // sabotage_id -> { btn, cdEl, fillEl, hintEl }
     this.availableIds = [];
     this.totalCooldowns = {}; // sabotage_id -> total seconds (for ring fraction)
-    // Tier 2.7 rework: per-sabotage proximity. Map of sabotage_id → bool.
+    // Per-sabotage proximity. Map of sabotage_id -> bool.
     // Defaults true so legacy maps without typed anchors stay tappable.
     this.objectAvailability = {};
     // Hint text per sabotage from server payload ("CI-Konsole im Server Room")
@@ -36,11 +37,18 @@ export class SabotagePanel {
       return;
     }
     this.root.classList.remove("hidden");
-    if (this.buttons.size === 0) this._buildButtons();
+    // A new round can hand out another chaos role with other sabotages.
+    const key = this.availableIds.join("|");
+    if (key !== this._builtFor) {
+      this.buttons.clear();
+      this.totalCooldowns = {};
+      this._buildButtons();
+      this._builtFor = key;
+    }
   }
 
   _buildButtons() {
-    this.root.innerHTML = "";
+    this.root.replaceChildren();
     const heading = document.createElement("h3");
     heading.textContent = "Sabotage";
     this.root.appendChild(heading);
@@ -51,6 +59,7 @@ export class SabotagePanel {
       btn.type = "button";
       btn.className = "sabotage-btn sabotage-btn-icon";
       btn.dataset.sabotageId = id;
+      btn.classList.toggle("sabotage-meltdown", id === "prod_meltdown");
       const iconEl = document.createElement("span");
       iconEl.className = "sabotage-icon";
       applySprite(iconEl, `sabotage_${id}`);
@@ -83,12 +92,12 @@ export class SabotagePanel {
   /**
    * Update each button from a fresh game_state.payload.sabotages array.
    * Buttons not in availableIds are ignored. When `disabledByOwnDeath` is true
-   * (Tier 2.6 spectator-mode), every button is force-disabled regardless of
-   * cooldown — ghosts cannot sabotage even if they were chaos. When
-   * `disabledByCommsDown` is true (Tier 2.5), every button is also disabled
+   * (spectator mode), every button is force-disabled regardless of
+   * cooldown: ghosts cannot sabotage even if they were chaos. When
+   * `disabledByCommsDown` is true, every button is also disabled
    * except `comms_outage` itself.
    *
-   * Tier 2.7 rework: opts.objectAvailability is a {sabotage_id: bool} map of
+   * opts.objectAvailability is a {sabotage_id: bool} map of
    * "is the local chaos in reach of a matching themed object?". Buttons gray
    * out with a hint when the player is too far.
    */
@@ -108,16 +117,17 @@ export class SabotagePanel {
       const total = this._cooldownTotal(sab.id, cd);
       entry.lastCooldown = cd;
       entry.lastSabotageId = sab.id;
+      entry.active = sab.id === "prod_meltdown" && !!sab.active;
       this._applyDisabledState(entry);
-      entry.cdEl.textContent = cd > 0 ? `${Math.ceil(cd)}s` : "";
+      entry.cdEl.textContent = sab.active ? "läuft" : cd > 0 ? `${Math.ceil(cd)} s` : "";
       const ratio = total > 0 && cd > 0 ? Math.min(1, cd / total) : 0;
-      entry.fillEl.style.height = `${ratio * 100}%`;
+      entry.fillEl.style.width = `${ratio * 100}%`;
       entry.btn.classList.toggle("sabotage-active", !!sab.active);
       // Hint visible only when out of object range (and not on cooldown).
       const oa = this.objectAvailability[sab.id];
       const outOfRange = oa === false;
       if (outOfRange && cd === 0 && !this._lastDisabledByOwnDeath) {
-        entry.hintEl.textContent = `→ ${this.objectHints[sab.id] || "passendes Terminal"}`;
+        entry.hintEl.textContent = this.objectHints[sab.id] || "Passendes Terminal";
         entry.btn.classList.add("sabotage-out-of-range");
       } else {
         entry.hintEl.textContent = "";
@@ -134,7 +144,11 @@ export class SabotagePanel {
     // undefined → unknown (e.g. legacy map) → assume available.
     const blockedByObject = oa === false;
     entry.btn.disabled =
-      cd > 0 || !!this._lastDisabledByOwnDeath || blockedByComms || blockedByObject;
+      cd > 0 ||
+      !!entry.active ||
+      !!this._lastDisabledByOwnDeath ||
+      blockedByComms ||
+      blockedByObject;
   }
 
   _cooldownTotal(id, currentCd) {

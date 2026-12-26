@@ -6,9 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="/static/editor/editor.css" />
     <!--
-      Three.js via importmap + esm.sh CDN. The editor is a dev-only tool, so
-      a CDN dependency is acceptable. Pinned version keeps the build
-      deterministic — bump consciously when upgrading.
+      Three.js comes from the esm.sh CDN. The page is public, so nothing is
+      requested from there until the visitor ticks "3D-Vorschau", which names
+      the third party. Without it the editor works from this server alone.
     -->
     <script type="importmap">
       {
@@ -57,17 +57,19 @@
         </label>
       </div>
       <div class="topbar-group">
-        <label>
-          <input id="toggle-3d-preview" type="checkbox" checked />
-          3D-Vorschau
+        <label
+          title="Lädt die Bibliothek three.js von esm.sh. Dabei geht deine IP-Adresse an diesen Anbieter."
+        >
+          <input id="toggle-3d-preview" type="checkbox" autocomplete="off" />
+          3D-Vorschau (lädt Code von esm.sh)
         </label>
       </div>
       <div class="topbar-group" id="dirty-indicator">
-        <span id="status-flash" class="hidden"></span>
-        <span id="dirty-flag" class="hidden">unsaved</span>
+        <span id="status-flash" class="hidden" role="status" title="Zum Ausblenden klicken"></span>
+        <span id="dirty-flag" class="hidden">ungespeichert</span>
       </div>
     </header>
-    <main id="editor-main">
+    <main id="editor-main" class="preview-off">
       <aside id="tools-sidebar">
         <h3>Werkzeuge</h3>
         <ul class="tool-list">

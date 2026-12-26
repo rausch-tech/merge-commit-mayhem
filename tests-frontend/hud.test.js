@@ -9,7 +9,7 @@ function setupHudDom() {
     <div id="hud-coffee" class="hud-pill"><span class="hud-value">100%</span></div>
     <div id="hud-incidents" class="hud-pill"><span class="hud-value">0%</span></div>
     <div id="hud-timer" class="hud-pill"><span class="hud-value">--:--</span></div>
-    <div id="hud-role" class="hud-pill">Rolle: —</div>
+    <div id="hud-role" class="hud-pill">Rolle: -</div>
   `;
 }
 

@@ -31,7 +31,7 @@ export function serializeMap(map) {
       width: r.width,
       height: r.height,
       color: r.color,
-      // Tier-4 / Godot fields — only emit when non-default so legacy maps
+      // Tier-4 / Godot fields - only emit when non-default so legacy maps
       // stay terse in the JSON.
       ...(r.floorMaterial && r.floorMaterial !== "office"
         ? { floorMaterial: r.floorMaterial }

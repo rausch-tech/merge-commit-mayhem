@@ -1,4 +1,4 @@
-// Tier 3.7 — StabilityBalance renderer (calm_legacy_service task).
+// StabilityBalance renderer (calm_legacy_service task).
 //
 // View shape (server public_view):
 //   { cpu, mem, queue, greenLow, greenHigh }
@@ -24,12 +24,12 @@ export class StabilityBalanceRenderer {
   }
 
   onStart(view) {
-    this.root.innerHTML = "";
+    this.root.replaceChildren();
     this.root.classList.add("mini-game-stability-root");
     this.descEl = document.createElement("p");
     this.descEl.className = "mini-game-progress";
     this.descEl.textContent =
-      "Halte alle drei Metriken im gruenen Band [40, 60]. Jede Korrektur drueckt die naechste Metrik leicht weg.";
+      "Halte alle drei Metriken im grünen Band [40, 60]. Jede Korrektur drückt die nächste Metrik leicht weg.";
     this.root.appendChild(this.descEl);
 
     const grid = document.createElement("div");

@@ -2,648 +2,284 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
-    <title>Merge Conflict Mayhem — Social Deduction für Tech-Teams</title>
+    <title>Merge Conflict Mayhem: Social Deduction für Tech-Teams</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Among-Us-artiges Multiplayer-Spiel für Tech-Teams. Release-Team gegen geheime Chaos-Agenten. 8 Tasks mit Mini-Games, 8 Sabotagen, AI-getriebene Bots. 8-12 Min pro Runde, 4-12 Spieler. Browser oder Godot-3D-Client."
+      content="Social-Deduction-Spiel für Tech-Teams. Das Release muss raus, aber mindestens eine Person im Team sabotiert es. 4 bis 12 Spieler, Bots füllen auf, läuft im Browser."
     />
-    <!-- Open Graph / Facebook / LinkedIn / Slack / Discord -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://prod-is-lava.dev/" />
-    <meta property="og:title" content="Merge Conflict Mayhem — Social Deduction für Tech-Teams" />
+    <meta property="og:title" content="Merge Conflict Mayhem: Social Deduction für Tech-Teams" />
     <meta
       property="og:description"
-      content="Among-Us-artiges Multiplayer-Spiel für Tech-Teams. Release-Team gegen geheime Chaos-Agenten. 8 Tasks mit Mini-Games, 8 Sabotagen, AI-getriebene Bots."
+      content="Das Release muss raus, aber mindestens eine Person im Team sabotiert es. 4 bis 12 Spieler, Bots füllen auf, läuft im Browser."
     />
     <meta property="og:image" content="https://prod-is-lava.dev/images/ingame.png" />
-    <meta property="og:image:width" content="1672" />
-    <meta property="og:image:height" content="941" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="720" />
     <meta property="og:locale" content="de_DE" />
-    <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Merge Conflict Mayhem — Social Deduction für Tech-Teams" />
+    <meta name="twitter:title" content="Merge Conflict Mayhem: Social Deduction für Tech-Teams" />
     <meta
       name="twitter:description"
-      content="Among-Us-artiges Multiplayer-Spiel für Tech-Teams. Release-Team gegen geheime Chaos-Agenten."
+      content="Das Release muss raus, aber mindestens eine Person im Team sabotiert es."
     />
     <meta name="twitter:image" content="https://prod-is-lava.dev/images/ingame.png" />
+    <meta name="theme-color" content="#161b29" />
+    <link rel="icon" href="/static/images/2d/favicon.png" />
+    <link rel="stylesheet" href="/static/fonts/fonts.css" />
     <link rel="stylesheet" href="/static/landing.css" />
-    <link rel="preload" as="image" href="/images/logo.png" />
-    <link rel="preload" as="image" href="/images/figuren.png" />
   </head>
   <body>
-    <header class="topbar">
-      <div class="topbar-inner">
-        <a class="brand" href="/">
-          <span class="brand-prompt">$</span>
-          <span class="brand-name">merge-conflict-mayhem</span>
-        </a>
-        <nav class="topbar-nav">
-          <a href="#was-ist-das">Was ist das?</a>
-          <a href="/spielprinzip">Spielprinzip</a>
-          <a href="#rollen">Rollen</a>
-          <a href="#features">Features</a>
-          <a href="#mini-games">Mini-Games</a>
-          <a href="#roadmap">Roadmap</a>
-          <a href="#faq">FAQ</a>
-          <a class="topbar-cta" href="/play">Spielen &rarr;</a>
-        </nav>
-      </div>
+    <header class="site-head">
+      <a class="site-name" href="/">Merge Conflict Mayhem</a>
+      <nav aria-label="Seiten">
+        <a href="/spielprinzip">Spielprinzip</a>
+        <a href="/editor">Map-Editor</a>
+        <a href="https://github.com/rausch-tech/merge-commit-mayhem">GitHub</a>
+      </nav>
     </header>
 
     <main>
-      <!-- Hero -->
       <section class="hero">
-        <div class="hero-grid">
-          <div class="hero-text">
-            <p class="kicker">
-              <span class="dot dot-red"></span>
-              <span class="dot dot-yellow"></span>
-              <span class="dot dot-green"></span>
-              <span class="kicker-text">// social deduction für tech-teams</span>
-            </p>
-            <h1 class="hero-title">
-              <span class="hero-title-line">Merge Conflict</span>
-              <span class="hero-title-line accent">Mayhem<span class="caret">_</span></span>
-            </h1>
-            <p class="hero-sub">
-              Ein Among-Us-artiges Multiplayer-Spiel für Tech-Teams. Release-Team gegen geheime
-              Chaos-Agenten. 8&ndash;12 Minuten pro Runde, direkt im Browser &mdash; oder im
-              Godot-3D-Client.
-            </p>
-            <div class="hero-cta">
-              <a class="btn btn-primary" href="/play">
-                <span class="btn-prompt">$</span>
-                ./join_room
-              </a>
-              <a
-                class="btn btn-ghost"
-                href="https://github.com/rausch-tech/merge-commit-mayhem"
-                target="_blank"
-                rel="noopener"
-              >
-                <span class="btn-prompt">git</span>
-                clone
-              </a>
-            </div>
-            <ul class="hero-meta">
-              <li><strong>4&ndash;12</strong> Spieler</li>
-              <li><strong>~10</strong> min / Runde</li>
-              <li><strong>0</strong> Downloads</li>
-              <li><strong>1</strong> URL</li>
-            </ul>
+        <img
+          class="hero-logo"
+          src="/static/images/2d/logo.webp"
+          alt="Merge Conflict Mayhem, Prod is Lava"
+          width="760"
+          height="516"
+        />
+        <div class="hero-text">
+          <h1>Das Release muss raus. Jemand im Team will das nicht.</h1>
+          <p>
+            Ihr fixt Tests, reviewt Pull Requests und haltet die Pipeline am Leben. Mindestens eine
+            Person tut nur so. Findet sie, bevor Prod schmilzt.
+          </p>
+          <div class="hero-actions">
+            <a class="btn-main" href="/godot/" data-play-main>Jetzt spielen</a>
+            <a class="btn-second" href="/play" data-play-light>Leichte 2D-Version</a>
           </div>
-          <div class="hero-visual">
-            <img class="hero-logo" src="/images/logo.png" alt="Merge Conflict Mayhem Logo" />
-            <div class="hero-characters" aria-hidden="true">
-              <div class="character" data-char="0"></div>
-              <div class="character" data-char="1"></div>
-              <div class="character" data-char="2"></div>
-              <div class="character" data-char="3"></div>
-              <div class="character" data-char="4"></div>
-              <div class="character" data-char="5"></div>
-            </div>
-          </div>
+          <p class="hero-note">
+            Läuft im Browser, ohne Account. Allein gegen Bots oder mit bis zu zwölf Leuten.
+          </p>
+        </div>
+        <figure class="hero-shot">
+          <img
+            src="/static/images/godot/aerial-office-complex.png"
+            alt="Blick von oben in das Büro in der 3D-Version"
+            width="1280"
+            height="720"
+          />
+        </figure>
+      </section>
+
+      <section class="melt" aria-labelledby="melt-title">
+        <div class="melt-text">
+          <h2 id="melt-title">Und wenn es richtig schiefgeht, schmilzt Prod</h2>
+          <p>
+            Einmal am richtigen Terminal gestanden, und ein Chaos-Agent startet die Kernschmelze.
+            Raum für Raum läuft Lava ins Büro. Zwei Leute müssen an zwei Hotfix-Punkten gleichzeitig
+            halten, sonst ist nach 60 Sekunden Schluss.
+          </p>
+          <p>
+            Probier es am Grundriss. Hier hast du 25 Sekunden und darfst beide Punkte selbst halten.
+          </p>
+          <button id="melt-start" type="button" class="btn-main">Kernschmelze auslösen</button>
+          <p id="melt-status" role="status"></p>
+        </div>
+        <div class="melt-plan">
+          <canvas id="melt-canvas" role="img" aria-label="Grundriss des Büros"></canvas>
+          <button class="melt-point hidden" type="button" data-point="0"></button>
+          <button class="melt-point hidden" type="button" data-point="1"></button>
         </div>
       </section>
 
-      <!-- Was ist das -->
-      <section id="was-ist-das" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_01</span>
-          <h2>Was ist das eigentlich?</h2>
-        </div>
-        <div class="prose">
-          <p>
-            Stell dir Among Us vor &mdash; aber statt Crewmates und Imposter sitzt dein Team mitten
-            im Release-Tag. Das <strong>Release-Team</strong> hetzt Tasks ab: Tests fixen, PRs
-            reviewen, Deployment reparieren, Kaffee nachfüllen. Im Hintergrund streuen
-            <strong>Chaos-Agenten</strong> Sabotagen ein: Pipeline rot, Mandatory Meeting, Merge
-            Conflict Storm.
-          </p>
-          <p>
-            Niemand weiß, wer auf welcher Seite steht. Wenn ein Body gefunden wird oder jemand
-            Verdacht schöpft, gibt's ein <strong>Emergency Meeting</strong>: 60 Sekunden
-            diskutieren, dann abstimmen. Wer fliegt raus, war's wirklich Chaos &mdash; oder hast du
-            gerade deinen besten Engineer entfernt?
-          </p>
-          <p class="prose-quote">
-            <span class="prose-quote-mark">&gt;</span>
-            Built als Lunch-Break-Game für Tech-Teams. Insider-Witze inklusive, Kill nicht.
-          </p>
-          <figure class="hero-screenshot">
-            <img
-              src="/static/images/godot/aerial-office-complex.png"
-              alt="Godot-3D-Client mit Office-Complex-Map: 9 Räume, ~390 Möbelstücke, 5 Spieler im HUD"
-            />
-            <figcaption>
-              Godot-3D-Client &mdash; Aerial-View der Office-Complex-Map (9 Räume, 390+
-              Möbelstücke).
-            </figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <!-- How to Play -->
-      <section id="how-to-play" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_02</span>
-          <h2>How to Play</h2>
-        </div>
-        <ol class="steps">
-          <li class="step">
-            <div class="step-window">
-              <div class="window-bar">
-                <span class="dot dot-red"></span>
-                <span class="dot dot-yellow"></span>
-                <span class="dot dot-green"></span>
-                <span class="window-title">terminal &mdash; step 1</span>
-              </div>
-              <div class="window-body">
-                <p class="cmd"><span class="prompt">$</span> open https://prod-is-lava.dev</p>
-                <p class="output">&rarr; Name eintippen, Raumcode vom Host eintragen, Join.</p>
-              </div>
-            </div>
-            <p class="step-caption">
-              <strong>1. Joinen.</strong> Ein Spieler erstellt einen Raum, teilt den 4-stelligen
-              Code in Slack. Alle anderen joinen mit Name + Code.
+      <section class="round">
+        <h2>Eine Runde dauert höchstens 15 Minuten</h2>
+        <ol>
+          <li>
+            <h3>Raum aufmachen</h3>
+            <p>
+              Link in den Team-Chat werfen, fertig. Fehlen Leute, füllst du mit Bots auf. Die
+              arbeiten, reden im Meeting mit und können selbst Chaos-Agent sein.
             </p>
           </li>
-          <li class="step">
-            <div class="step-window">
-              <div class="window-bar">
-                <span class="dot dot-red"></span>
-                <span class="dot dot-yellow"></span>
-                <span class="dot dot-green"></span>
-                <span class="window-title">terminal &mdash; step 2</span>
-              </div>
-              <div class="window-body">
-                <p class="cmd"><span class="prompt">host&gt;</span> ./start_round</p>
-                <p class="output">
-                  &rarr; Rollen werden privat zugewiesen.<br />
-                  &rarr; Du bist <span class="role-tag role-developer">Developer</span> oder
-                  <span class="role-tag role-chaos">Vibe&nbsp;Coder</span>.
-                </p>
-              </div>
-            </div>
-            <p class="step-caption">
-              <strong>2. Rolle.</strong> Jeder sieht nur seine eigene Rolle. Developer wollen das
-              Release durchbringen, Vibe Coder wollen es kippen, ohne entdeckt zu werden.
+          <li>
+            <h3>Arbeiten, oder so tun</h3>
+            <p>
+              Acht Aufgaben mit eigenen Minispielen bringen das Release voran. Sabotiert wird an
+              denselben Terminals. Wer dort steht, kann beides tun.
             </p>
           </li>
-          <li class="step">
-            <div class="step-window">
-              <div class="window-bar">
-                <span class="dot dot-red"></span>
-                <span class="dot dot-yellow"></span>
-                <span class="dot dot-green"></span>
-                <span class="window-title">terminal &mdash; step 3</span>
-              </div>
-              <div class="window-body">
-                <p class="cmd"><span class="prompt">$</span> wasd # bewegen</p>
-                <p class="cmd"><span class="prompt">$</span> e # task / interact</p>
-                <p class="output">
-                  &rarr; Tasks erledigen, Sabotagen reparieren, Verdächtige melden.
-                </p>
-              </div>
-            </div>
-            <p class="step-caption">
-              <strong>3. Spielen.</strong> WASD zum Bewegen, E für Interaktion. Release-Team gewinnt
-              bei 100% Release-Progress. Chaos gewinnt durch Voting-Mehrheit oder
-              Sabotage-Eskalation.
+          <li>
+            <h3>Sehen, wer wo war</h3>
+            <p>
+              Du siehst nur, was in deinem Blickfeld liegt. Wände verdecken, und wenn das Licht
+              ausgeht, bleibt dir ein kleiner Kreis um dich herum.
+            </p>
+          </li>
+          <li>
+            <h3>Abstimmen</h3>
+            <p>
+              Liegt jemand am Boden, wird gemeldet. 60 Sekunden Diskussion im Chat oder in eurem
+              Call, dann fliegt die Person mit den meisten Stimmen.
             </p>
           </li>
         </ol>
       </section>
 
-      <!-- Rollen -->
-      <section id="rollen" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_03</span>
-          <h2>Die zwei Teams</h2>
+      <section class="roles">
+        <h2>Acht Rollen, zwei Seiten</h2>
+        <div class="roles-team">
+          <h3>Release-Team</h3>
+          <p>Gewinnt, wenn das Release bei 100 Prozent steht oder alle Chaos-Agenten raus sind.</p>
+          <ul>
+            <li>
+              <span class="badge" data-role="developer"></span><strong>Developer</strong>
+              <span>Code geht schneller</span>
+            </li>
+            <li>
+              <span class="badge" data-role="devops_engineer"></span
+              ><strong>DevOps Engineer</strong>
+              <span>rollt einmal die Pipeline zurück</span>
+            </li>
+            <li>
+              <span class="badge" data-role="qa_lead"></span><strong>QA Lead</strong>
+              <span>stark bei Tests und Altlasten</span>
+            </li>
+            <li>
+              <span class="badge" data-role="scrum_master"></span><strong>Scrum Master</strong>
+              <span>ruft ein zusätzliches Meeting ein</span>
+            </li>
+            <li>
+              <span class="badge" data-role="caffeine_collector"></span
+              ><strong>Caffeine Collector</strong> <span>bringt allen Kaffee</span>
+            </li>
+          </ul>
         </div>
-        <div class="role-grid">
-          <article class="role-card role-card-dev">
-            <div class="role-card-head">
-              <div class="role-badge role-badge-dev"></div>
-              <div>
-                <h3>Developer</h3>
-                <p class="role-team">Release-Team</p>
-              </div>
-            </div>
-            <p class="role-desc">
-              Bring das Release über die Linie. Erledige Tasks, repariere Sabotagen, halte das Team
-              zusammen. Achtung: Du weißt nicht, wer Chaos ist &mdash; und falsche Anschuldigungen
-              kosten Stimmen.
-            </p>
-            <ul class="role-bullets">
-              <li><span class="check">+</span> Release-Progress hochpushen</li>
-              <li><span class="check">+</span> Pipeline-Stabilität halten</li>
-              <li><span class="check">+</span> Sabotagen reparieren</li>
-              <li><span class="check">+</span> Bodies melden, im Meeting argumentieren</li>
-            </ul>
-          </article>
-          <article class="role-card role-card-chaos">
-            <div class="role-card-head">
-              <div class="role-badge role-badge-chaos"></div>
-              <div>
-                <h3>Vibe Coder</h3>
-                <p class="role-team">Chaos-Agent</p>
-              </div>
-            </div>
-            <p class="role-desc">
-              Sabotiere das Release, ohne entdeckt zu werden. Triggere Sabotagen, blockiere die
-              Pipeline, eliminiere Developer im richtigen Moment &mdash; und überlebe das Voting.
-            </p>
-            <ul class="role-bullets">
-              <li><span class="cross">!</span> Sabotagen triggern (6 verfügbar)</li>
-              <li><span class="cross">!</span> Force-Reboot auf isolierte Spieler</li>
-              <li><span class="cross">!</span> Im Meeting Verdacht ablenken</li>
-              <li><span class="cross">!</span> Pipeline auf 0% drücken</li>
-            </ul>
-          </article>
+        <div class="roles-team roles-chaos">
+          <h3>Chaos-Agenten</h3>
+          <p>
+            Gewinnen, wenn die Pipeline tot ist, die Zeit abläuft, Prod schmilzt oder sie in der
+            Überzahl sind. Ab sieben Spielern gibt es zwei, ab elf drei, und die kennen sich.
+          </p>
+          <ul>
+            <li>
+              <span class="badge" data-role="vibe_coder"></span><strong>Vibe Coder</strong>
+              <span>rote Pipeline, wacklige Tests</span>
+            </li>
+            <li>
+              <span class="badge" data-role="rogue_consultant"></span
+              ><strong>Rogue Consultant</strong> <span>Meetings und Kundenwünsche</span>
+            </li>
+            <li>
+              <span class="badge" data-role="shadow_admin"></span><strong>Shadow Admin</strong>
+              <span>Licht aus, Slack weg</span>
+            </li>
+          </ul>
         </div>
-        <p class="role-note">
-          Bei 7+ Spielern gibt es <strong>2 Chaos-Agenten</strong> &mdash; die kennen sich
-          untereinander.
-        </p>
+        <p class="roles-more"><a href="/spielprinzip">Alle Rollen, Sabotagen und Zahlen</a></p>
       </section>
 
-      <!-- Features -->
-      <section id="features" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_04</span>
-          <h2>Was drin ist</h2>
-        </div>
-        <div class="feature-grid">
-          <div class="feature">
-            <span class="feature-glyph">[</span>
-            <h3>8 Tasks mit Mini-Games</h3>
-            <p>
-              Jede Task hat ihr eigenes Mechanik-Plugin: Test-Suite-Repair, Cable-Pairing,
-              Coffee-Pour, Log-Filter, Sprint-Trim, Diff-Review, Stability-Balance,
-              Click-to-Cycle-Sort.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">!</span>
-            <h3>8 Sabotagen</h3>
-            <p>
-              CI/CD rot, Flaky Tests, Merge Conflict Storm, Coffee Outage, Mandatory Meeting, Fake
-              Customer Request, PagerDuty-Storm, Slack-Down. Jede an ein passendes Themen-Objekt
-              gebunden &mdash; same Anchor wie eine Release-Task.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">%</span>
-            <h3>5 + 3 Rollen</h3>
-            <p>
-              Release-Team: Developer, DevOps, QA Lead, Scrum Master, Caffeine Collector. Chaos:
-              Vibe Coder, Rogue Consultant, Shadow Admin. Stärken, Schwächen, Coffee-Profil und
-              meist eine aktive Fähigkeit pro Runde.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">^</span>
-            <h3>AI-NPCs (Bots)</h3>
-            <p>
-              Nicht genug Menschen? Host lädt KI-Bots in die Lobby. Anthropic Claude Haiku oder
-              lokales Gemma 4 via Ollama &mdash; sie laufen durch die Map, completen Tasks, voten in
-              Meetings.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">@</span>
-            <h3>4&ndash;12 Spieler</h3>
-            <p>
-              Skaliert mit eurer Team-Größe. Multi-Chaos ab 7 Spielern. Alle joinen über Raumcode,
-              kein Account nötig.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">#</span>
-            <h3>Vier Maps + Editor</h3>
-            <p>
-              Default-Office, Office-Complex (390+ Möbelstücke), Datacenter, Small-Arena. Host wählt
-              in der Lobby. Eigene Maps via Browser-Editor unter <code>/editor</code> mit 2D-Canvas
-              und Three.js-3D-Vorschau.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">&gt;</span>
-            <h3>Force-Reboot &amp; Body-Report</h3>
-            <p>
-              Chaos kann Release-Spieler in der Nähe ausschalten (außerhalb des War-Rooms). Lebende
-              finden Bodies und triggern Emergency Meetings.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">~</span>
-            <h3>Spectator-Mode</h3>
-            <p>
-              Eliminierte Spieler bleiben als Geist auf der Map, können weiter Tasks erledigen
-              &mdash; aber nicht mehr abstimmen.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">*</span>
-            <h3>AI-Postmortem &amp; Last Words</h3>
-            <p>
-              Endscreen mit Awards (Pipeline Whisperer, Vibe of the Round, …), Per-Player-Stats und
-              einem AI-styled Postmortem-Text. Plus team-spezifisches „Last-Words"-Zitat für jeden
-              eliminierten Spieler.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">3</span>
-            <h3>Godot-3D-Client</h3>
-            <p>
-              Parallel zum Browser läuft ein Godot-4.6-Client mit echten KayKit-3D-Assets. Gleiches
-              WebSocket-Protokoll, gleicher Server &mdash; ein Client je nach Geschmack.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">?</span>
-            <h3>Reconnect</h3>
-            <p>
-              30 Sekunden Grace-Period bei Disconnect &mdash; Tab geschlossen? Refresh, Spieler
-              läuft weiter.
-            </p>
-          </div>
-          <div class="feature">
-            <span class="feature-glyph">$</span>
-            <h3>Mobile-tauglich</h3>
-            <p>
-              Touch-Controls auf Phone und Tablet: virtueller Joystick + Action-Buttons. Edge-Tabs
-              für Tasks und Sabotagen. Spielbar auch unterwegs in der Slack-Huddle.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Mini-Game Showcase -->
-      <section id="mini-games" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_04b</span>
-          <h2>Mini-Games &mdash; jede Task ein eigenes Mechanik-Spiel</h2>
-        </div>
-        <figure class="screenshot-wide">
+      <section class="mini">
+        <figure>
           <img
             src="/static/images/godot/minigame-sprint-trim.png"
-            alt="Sprint-Trim Mini-Game im Godot-Client: 6 Tickets mit Story-Points und Priority-Tags, Restpunkte 39 / Sprint-Budget 18"
+            alt="Minispiel in der 3D-Version: Tickets aus einem überladenen Sprint streichen"
+            width="1280"
+            height="720"
+            loading="lazy"
           />
-          <figcaption>
-            <strong>Scope reduzieren</strong> &mdash; Click-Tickets aus dem Sprint
-            (Subset-by-Constraint-Mechanik). Rote Priority-Tickets sind tabu.
-          </figcaption>
         </figure>
-        <p class="prose">
-          Server-authoritative Plugin-Architektur: Server kennt den Wahrheitszustand jedes
-          Mini-Games, Browser- und Godot-Client mirror'n die View. Acht Mechanik-Patterns insgesamt
-          &mdash; sequencing, pairing, timing, filter, subset, spot-the-bug, stability-balance,
-          click-to-cycle-sort.
-        </p>
-      </section>
-
-      <!-- Roadmap-Status -->
-      <section id="roadmap" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_05</span>
-          <h2>Roadmap-Status</h2>
-        </div>
-        <div class="pipeline">
-          <div class="pipeline-stage stage-done">
-            <div class="stage-head">
-              <span class="stage-icon">[OK]</span>
-              <span class="stage-name"
-                >Tier 0&ndash;3 &mdash; Foundation + Among-Us-Features + Mini-Games</span
-              >
-            </div>
-            <p class="stage-desc">
-              CI, Reconnect, Vollbild-Map, alle 8 Tasks mit Mini-Games, alle 8 Sabotagen mit
-              Object-Binding, Force-Reboot, Vents, Spectator-Mode, Lights/Comms-Sabotage.
-            </p>
-          </div>
-          <div class="pipeline-arrow">&rarr;</div>
-          <div class="pipeline-stage stage-done">
-            <div class="stage-head">
-              <span class="stage-icon">[OK]</span>
-              <span class="stage-name"
-                >Tier 3.5&ndash;3.8 &mdash; Persona, Meeting-Kontext, Map-Editor</span
-              >
-            </div>
-            <p class="stage-desc">
-              5+3 Rollen mit Stärken, persönliche Tasks, Coffee-Energy, Sabotage-Object-Binding,
-              AI-Postmortem, Endscreen mit Awards, Map-Editor mit 3D-Vorschau, kinds.json als Single
-              Source of Truth.
-            </p>
-          </div>
-          <div class="pipeline-arrow">&rarr;</div>
-          <div class="pipeline-stage stage-running">
-            <div class="stage-head">
-              <span class="stage-icon">[..]</span>
-              <span class="stage-name">Tier 3.9 &mdash; AI-Integration</span>
-            </div>
-            <p class="stage-desc">
-              LLM-Provider-Abstraction (Anthropic/Local) live. AI-NPCs als Lobby-Filler live. Offen:
-              AI-Postmortem mit echtem LLM, AI-Game-Master/Live-Commentary, AI-Meeting-Summary,
-              Chaos-Bots.
-            </p>
-          </div>
-          <div class="pipeline-arrow">&rarr;</div>
-          <div class="pipeline-stage stage-running">
-            <div class="stage-head">
-              <span class="stage-icon">[..]</span>
-              <span class="stage-name">Tier 4 &mdash; Godot-3D-Client</span>
-            </div>
-            <p class="stage-desc">
-              Godot 4.6 mit KayKit-Assets parallel auf main. Lobby, World, Mini-Games, Take-Down,
-              Body-Report, Vents, Endscreen schon drin. Restliche Feature-Parität in Arbeit.
-            </p>
-          </div>
-        </div>
-        <p class="roadmap-link">
-          Volle Roadmap inkl. Tier 5&ndash;7 (Polish, Mod-Support, Live-Service):
-          <a
-            href="https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/ROADMAP.md"
-            target="_blank"
-            rel="noopener"
-            >docs/ROADMAP.md</a
-          >
-        </p>
-      </section>
-
-      <!-- FAQ -->
-      <section id="faq" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_06</span>
-          <h2>FAQ</h2>
-        </div>
-        <div class="faq-list">
-          <details class="faq-item">
-            <summary>Brauche ich was zu installieren?</summary>
-            <p>
-              Nein. Browser auf, <a href="/play">/play</a> öffnen, Raumcode eintippen, fertig.
-              Funktioniert auf Desktop in Chrome, Firefox und Safari.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Wie viele Leute brauche ich?</summary>
-            <p>
-              Minimum 4, Maximum 12. Sweet-Spot ist 6&ndash;8. Ab 7 Spielern gibt's automatisch 2
-              Chaos-Agenten, was die Diskussionen deutlich spannender macht.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Wie lange dauert eine Runde?</summary>
-            <p>
-              8&ndash;12 Minuten. Der Timer läuft 15 Minuten, die meisten Runden enden früher durch
-              Win-Condition (Release durch, Chaos-Parität, oder Pipeline-Crash).
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Wie reden wir während des Spiels?</summary>
-            <p>
-              Bringt eigenen Voice-Channel mit &mdash; TeamSpeak, Slack-Huddle, Discord, Meet, was
-              ihr eh in der Firma nutzt. Das Spiel hat absichtlich keinen eingebauten Voice-Chat und
-              kriegt auch keinen.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Allein testen?</summary>
-            <p>
-              Ja &mdash; in der Lobby gibt's einen Demo-Mode-Toggle. Damit startest du allein, wirst
-              automatisch Chaos und kannst die Mechaniken durchklicken. Alternativ kannst du als
-              Host KI-Bots in die Lobby einladen (&bdquo;+ Bot hinzufügen&ldquo;), dann hast du
-              Mitspieler ohne Menschen.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Was machen die KI-Bots?</summary>
-            <p>
-              Sie laufen LLM-getrieben oder heuristisch durch die Map, completen Tasks, melden
-              Bodies wenn sie welche sehen, voten in Meetings. Phase 1: nur Release-Team-Bots
-              &mdash; Chaos-Bots brauchen Game-Sense (Timing, Alibi-Building) und sind eigener
-              Slice. Provider: Anthropic Claude Haiku als Default, optional lokales Gemma 4 via
-              Ollama.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Browser oder Godot-Client?</summary>
-            <p>
-              Beide auf demselben Server. Browser ist zero-install und mobile-tauglich, der
-              Godot-3D-Client zeigt echte 3D-Assets mit Animationen. Beide laufen gegen
-              <code>wss://prod-is-lava.dev/ws</code>, der Server kennt den Unterschied nicht. Du
-              kannst sogar gemischt spielen (eine Person Browser, andere Godot).
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Eigene Maps bauen?</summary>
-            <p>
-              Klar. Browser-Map-Editor unter <a href="/editor">/editor</a>. Räume rechtecken, Wände
-              ziehen, Spawns und Task-Anker setzen, JSON exportieren, in
-              <code>maps/</code> committen.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Was läuft im Hintergrund?</summary>
-            <p>
-              Python 3.12 + FastAPI + WebSockets, autoritativer Server-Tick mit 20 Hz. Frontend ist
-              Vanilla JS + Canvas. Code ist Open-Source auf
-              <a
-                href="https://github.com/rausch-tech/merge-commit-mayhem"
-                target="_blank"
-                rel="noopener"
-                >GitHub</a
-              >.
-            </p>
-          </details>
-          <details class="faq-item">
-            <summary>Bug gefunden?</summary>
-            <p>
-              Issue auf
-              <a
-                href="https://github.com/rausch-tech/merge-commit-mayhem/issues"
-                target="_blank"
-                rel="noopener"
-                >GitHub</a
-              >
-              aufmachen, kurze Repro-Schritte dazu schreiben.
-            </p>
-          </details>
+        <div>
+          <h2>Arbeit, die sich nach Arbeit anfühlt</h2>
+          <p>
+            Tickets aus dem Sprint streichen, die zwei schlimmen Zeilen im Diff finden, Kabel
+            stecken, Kaffee nicht überlaufen lassen. Jede Aufgabe ist ein eigenes kleines Spiel.
+          </p>
+          <p>
+            Kaffee ist dabei mehr als Dekoration: Eine volle Tasse reicht rund vier Minuten. Wer
+            leer läuft, wird langsamer und braucht länger.
+          </p>
         </div>
       </section>
 
-      <!-- Final CTA -->
-      <section class="cta-final">
-        <div class="cta-window">
-          <div class="window-bar">
-            <span class="dot dot-red"></span>
-            <span class="dot dot-yellow"></span>
-            <span class="dot dot-green"></span>
-            <span class="window-title">ready &mdash; press enter</span>
-          </div>
-          <div class="window-body">
-            <p class="cmd"><span class="prompt">$</span> ./start_prod_is_lava_round</p>
-            <p class="output">
-              &rarr; Spawning room...<br />
-              &rarr; Awaiting players (4&ndash;12)...<br />
-              &rarr; <span class="caret">_</span>
-            </p>
-            <a class="btn btn-primary btn-cta" href="/play">Spielen jetzt &rarr;</a>
-          </div>
+      <section class="faq">
+        <h2>Bevor du den Link verschickst</h2>
+        <details>
+          <summary>3D oder 2D?</summary>
+          <p>
+            Beide spielen auf demselben Server, auch gemischt in einem Raum. Die 3D-Version ist die
+            Hauptversion und lädt beim ersten Start etwas länger. Die 2D-Version ist sofort da und
+            läuft auch auf dem Handy und auf alten Laptops.
+          </p>
+        </details>
+        <details>
+          <summary>Wie viele Leute brauchen wir?</summary>
+          <p>
+            Vier bis zwölf, Bots zählen mit. Mit „Solo gegen Bots“ startest du sofort allein. Am
+            besten wird es zwischen sechs und acht Leuten.
+          </p>
+        </details>
+        <details>
+          <summary>Was können die Bots?</summary>
+          <p>
+            Sie erledigen Aufgaben, reparieren Panels und Hotfix-Punkte, melden Leichen, schreiben
+            im Meeting und stimmen ab. Als Chaos-Agent täuschen sie Arbeit vor, sabotieren und
+            schlagen zu, wenn niemand hinsieht.
+          </p>
+        </details>
+        <details>
+          <summary>Wie reden wir miteinander?</summary>
+          <p>
+            Im Meeting gibt es einen Textchat, unterwegs Emotes. Einen Voice-Chat hat das Spiel
+            nicht, nehmt dafür den Call, den ihr sowieso offen habt.
+          </p>
+        </details>
+        <details>
+          <summary>Mein Tab ist abgestürzt. Bin ich raus?</summary>
+          <p>Nein. Dein Platz bleibt 30 Sekunden frei. Seite neu laden, und du bist wieder drin.</p>
+        </details>
+        <details>
+          <summary>Können wir unser eigenes Büro nachbauen?</summary>
+          <p>
+            Ja. Im <a href="/editor">Map-Editor</a> zeichnest du Räume, Möbel und Terminals und
+            lädst das Ergebnis als JSON herunter. Vier Karten sind schon dabei.
+          </p>
+        </details>
+        <details>
+          <summary>Können wir das selbst hosten?</summary>
+          <p>
+            Ja. Der Code steht unter MIT-Lizenz auf
+            <a href="https://github.com/rausch-tech/merge-commit-mayhem">GitHub</a>, ein Dockerfile
+            liegt bei. Fehler und Ideen gerne als Issue.
+          </p>
+        </details>
+      </section>
+
+      <section class="last-call">
+        <h2>Die Mittagspause ist lang genug für zwei Runden</h2>
+        <div class="hero-actions">
+          <a class="btn-main" href="/godot/" data-play-main>Jetzt spielen</a>
+          <a class="btn-second" href="/play" data-play-light>Leichte 2D-Version</a>
         </div>
       </section>
     </main>
 
-    <footer class="footer">
-      <div class="footer-inner">
-        <div class="footer-brand">
-          <p>
-            <span class="brand-prompt">$</span>
-            merge-conflict-mayhem &mdash; built for tech-team lunch breaks
-          </p>
-          <div class="footer-rausch-line">
-            <span class="footer-rausch-prefix">powered by</span>
-            <a
-              class="footer-rausch"
-              href="https://rausch.se/"
-              target="_blank"
-              rel="noopener"
-              aria-label="RAUSCH technology"
-            >
-              <img
-                src="https://www.rausch.se/wp-content/uploads/RAUSCH-technology_Logo-white.svg"
-                alt="RAUSCH technology"
-              />
-            </a>
-          </div>
-        </div>
-        <p class="footer-links">
-          <a href="/spielprinzip">Spielprinzip</a>
-          <span class="footer-sep">/</span>
-          <a
-            href="https://github.com/rausch-tech/merge-commit-mayhem"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-          <span class="footer-sep">/</span>
-          <a
-            href="https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/ROADMAP.md"
-            target="_blank"
-            rel="noopener"
-            >Roadmap</a
-          >
-          <span class="footer-sep">/</span>
-          <a href="/editor">Map-Editor</a>
-          <span class="footer-sep">/</span>
-          <a href="/play">Spielen</a>
-          <span class="footer-sep">/</span>
-          <a href="https://rausch.se/impressum" target="_blank" rel="noopener">Impressum</a>
-        </p>
-      </div>
+    <footer class="site-foot">
+      <p>
+        Ein Open-Source-Spiel der <a href="https://rausch.se/">RAUSCH Technology GmbH</a>, Würzburg.
+      </p>
+      <nav aria-label="Fußzeile">
+        <a href="/spielprinzip">Spielprinzip</a>
+        <a href="/editor">Map-Editor</a>
+        <a href="https://github.com/rausch-tech/merge-commit-mayhem">GitHub</a>
+        <a href="https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/ROADMAP.md"
+          >Roadmap</a
+        >
+        <a href="https://rausch.se/impressum">Impressum</a>
+      </nav>
     </footer>
 
     <script type="module" src="/static/landing.js"></script>

@@ -41,7 +41,7 @@ export class History {
   }
 
   /**
-   * Capture the current state. Call this BEFORE applying a mutation —
+   * Capture the current state. Call this BEFORE applying a mutation -
    * undo() then restores this snapshot. Pushing also clears the redo
    * stack, since a new branch invalidates the previous future.
    */

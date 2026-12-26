@@ -2,928 +2,621 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
-    <title>Spielprinzip — Merge Conflict Mayhem</title>
+    <title>Spielprinzip: Merge Conflict Mayhem</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Wie Merge Conflict Mayhem funktioniert: Rollen, persönliche Tasks, Coffee-Energy, Sabotagen, Meetings. Vollständige Doku mit Screenshots."
+      content="Alle Regeln von Merge Conflict Mayhem: Rollen, Aufgaben, Sicht, Sabotagen, Kernschmelze, Meetings, Bots und Karten."
     />
-    <!-- Open Graph -->
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://prod-is-lava.dev/spielprinzip" />
-    <meta property="og:title" content="Spielprinzip — Merge Conflict Mayhem" />
+    <meta property="og:title" content="Spielprinzip: Merge Conflict Mayhem" />
     <meta
       property="og:description"
-      content="Wie Merge Conflict Mayhem funktioniert: Rollen, persönliche Tasks, Coffee-Energy, Sabotagen, Meetings."
+      content="Alle Regeln von Merge Conflict Mayhem: Rollen, Aufgaben, Sicht, Sabotagen, Kernschmelze, Meetings, Bots und Karten."
     />
     <meta property="og:image" content="https://prod-is-lava.dev/images/ingame.png" />
-    <meta property="og:image:width" content="1672" />
-    <meta property="og:image:height" content="941" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="720" />
     <meta property="og:locale" content="de_DE" />
-    <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Spielprinzip — Merge Conflict Mayhem" />
+    <meta name="twitter:title" content="Spielprinzip: Merge Conflict Mayhem" />
     <meta
       name="twitter:description"
-      content="Wie Merge Conflict Mayhem funktioniert: Rollen, Tasks, Coffee-Energy, Sabotagen, Meetings."
+      content="Alle Regeln von Merge Conflict Mayhem: Rollen, Aufgaben, Sicht, Sabotagen, Kernschmelze, Meetings, Bots und Karten."
     />
     <meta name="twitter:image" content="https://prod-is-lava.dev/images/ingame.png" />
+    <meta name="theme-color" content="#161b29" />
+    <link rel="icon" href="/static/images/2d/favicon.png" />
+    <link rel="stylesheet" href="/static/fonts/fonts.css" />
     <link rel="stylesheet" href="/static/landing.css" />
     <link rel="stylesheet" href="/static/spielprinzip.css" />
-    <link rel="preload" as="image" href="/images/logo.png" />
   </head>
-  <body class="page-spielprinzip">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <a class="brand" href="/">
-          <span class="brand-prompt">$</span>
-          <span class="brand-name">merge-conflict-mayhem</span>
-        </a>
-        <nav class="topbar-nav">
-          <a href="/#was-ist-das">Was ist das?</a>
-          <a href="/spielprinzip" class="active">Spielprinzip</a>
-          <a href="/#how-to-play">How to Play</a>
-          <a href="/#rollen">Rollen</a>
-          <a href="/#roadmap">Roadmap</a>
-          <a class="topbar-cta" href="/play">Spielen &rarr;</a>
-        </nav>
-      </div>
+  <body>
+    <header class="site-head">
+      <a class="site-name" href="/">Merge Conflict Mayhem</a>
+      <nav aria-label="Seiten">
+        <a href="/spielprinzip" aria-current="page">Spielprinzip</a>
+        <a href="/editor">Map-Editor</a>
+        <a href="https://github.com/rausch-tech/merge-commit-mayhem">GitHub</a>
+      </nav>
     </header>
 
-    <main class="sub-main">
-      <!-- Sub-Hero -->
-      <section class="sub-hero">
-        <div class="sub-hero-inner">
-          <p class="kicker">
-            <span class="dot dot-red"></span>
-            <span class="dot dot-yellow"></span>
-            <span class="dot dot-green"></span>
-            <span class="kicker-text">// docs / spielprinzip</span>
-          </p>
-          <h1 class="sub-hero-title">Spielprinzip & Hintergrund</h1>
-          <p class="sub-hero-sub">
-            Eine vollständige Tour: Rollen mit echten Stärken, persönliche Aufgaben pro Spieler,
-            Coffee als Team-Ressource, Sabotagen die wie normale Arbeit aussehen, und ein
-            Meeting-Screen, der euch Diskussionsstoff liefert &mdash; aber niemals Beweise.
-          </p>
-          <div class="sub-hero-meta">
-            <span class="sub-meta-pill">Stand 2026-04-28</span>
-            <span class="sub-meta-pill">Tier 0&ndash;3.9.2 live</span>
-            <span class="sub-meta-pill">Browser + Godot-3D</span>
-            <span class="sub-meta-pill">~10&nbsp;min&nbsp;/&nbsp;Runde</span>
-            <span class="sub-meta-pill">4&ndash;12 Spieler</span>
-          </div>
-          <nav class="sub-toc" aria-label="Inhalt">
-            <a href="#vision">// vision</a>
-            <a href="#runde">// rundenablauf</a>
-            <a href="#rollen-detail">// rollen</a>
-            <a href="#tasks">// tasks &amp; coffee</a>
-            <a href="#mini-games">// mini-games</a>
-            <a href="#sabotagen">// sabotagen</a>
-            <a href="#meetings">// meetings</a>
-            <a href="#bots">// ai-npcs</a>
-            <a href="#endscreen">// endscreen</a>
-            <a href="#ai">// ai-flavor</a>
-            <a href="#maps">// maps</a>
-            <a href="#godot">// godot</a>
-            <a href="#tech">// tech</a>
-          </nav>
+    <main class="doc">
+      <header class="doc-head">
+        <h1>So funktioniert das Spiel</h1>
+        <p>
+          Alle Regeln und Zahlen, auf dem Stand vom Dezember 2026. Zum Losspielen brauchst du davon
+          nichts, das Spiel erklärt dir deine Rolle beim Start.
+        </p>
+        <div class="hero-actions">
+          <a class="btn-main" href="/godot/" data-play-main>Jetzt spielen</a
+          ><a class="btn-second" href="/play" data-play-light>Leichte 2D-Version</a>
         </div>
-      </section>
+        <nav class="toc" aria-label="Inhalt">
+          <a href="#runde">Rundenablauf</a><a href="#rollen">Rollen</a
+          ><a href="#aufgaben">Aufgaben</a><a href="#kaffee">Kaffee</a><a href="#sicht">Sicht</a
+          ><a href="#sabotagen">Sabotagen</a><a href="#kernschmelze">Kernschmelze</a
+          ><a href="#meetings">Meetings</a><a href="#bots">Bots</a><a href="#karten">Karten</a
+          ><a href="#steuerung">Steuerung</a><a href="#technik">Technik</a>
+        </nav>
+      </header>
 
-      <!-- Vision -->
-      <section id="vision" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_01</span>
-          <h2>Vision &mdash; warum das Spiel existiert</h2>
-        </div>
-        <div class="prose">
-          <p>
-            Wir wollten ein Spiel haben, das man in der Mittagspause mit dem ganzen Team starten
-            kann &mdash; ohne Download, ohne Account, ohne 20 Minuten Tutorial. Among Us hat das
-            Format perfektioniert; uns hat aber gefehlt, dass die Tasks und Sabotagen sich nach
-            <strong>unserem Alltag</strong> anfühlen.
-          </p>
-          <p class="prose-quote">
-            <span class="prose-quote-mark">&gt;</span>
-            Stell dir Among Us vor &mdash; aber statt Raumstation ein Software-Büro mitten im
-            Release. Statt &bdquo;Schalter umlegen&ldquo; reviewst du Pull Requests, fixst CI/CD und
-            holst Kaffee. Statt &bdquo;Lichter aus&ldquo; setzt jemand heimlich die Pipeline rot.
-          </p>
-          <p>
-            Die Spannungsquelle ist dieselbe:
-            <strong>du weißt nicht, wer auf deiner Seite ist</strong>. Aber die Witze sind unsere
-            &mdash; PRs, Standups, Slack-Outages, Hotfixes auf main. Und weil wir eine KI-Firma
-            sind, zieht sich AI-Theming durch das ganze Spiel: der prominenteste Chaos-Agent heißt
-            <strong>Vibe Coder</strong>, der Eventfeed klingt wie ein müder Senior-Engineer im
-            Incident-Channel, und der Endscreen- Postmortem ist LLM-styled.
-          </p>
-        </div>
-      </section>
-
-      <!-- Rundenablauf -->
-      <section id="runde" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_02</span>
-          <h2>Wie eine Runde abläuft</h2>
-        </div>
-        <ol class="round-steps">
+      <section id="runde">
+        <h2>Rundenablauf</h2>
+        <ol>
           <li>
-            <strong>Lobby.</strong> 4&ndash;12 Spieler joinen mit einem 4-stelligen Raumcode. Jeder
-            kann optional eine <em>Wunschrolle</em> wählen &mdash; der Server respektiert
-            best-effort. Chaos-Wünsche werden silently ignoriert (Geheimhaltung).
+            <strong>Lobby.</strong> 4 bis 12 Spieler kommen per Einladungslink oder vierstelligem
+            Code. Bots zählen mit. Wer mag, wünscht sich eine Rolle; Chaos-Agent wird man nur per
+            Zufall.
           </li>
           <li>
-            <strong>Role-Intro.</strong> Beim Rundenstart bekommt jeder ein Modal mit Rolle,
-            Stärken, aktiver Fähigkeit und drei persönlichen Aufgaben. Release-Spieler sehen echte
-            Tasks, Chaos-Spieler bekommen plausible Tarn-Aufgaben.
+            <strong>Rolle.</strong> Beim Start siehst du deine Rolle, deine Fähigkeit und drei
+            eigene Aufgaben. Chaos-Agenten bekommen drei Tarnaufgaben und erfahren, wer noch zu
+            ihnen gehört.
           </li>
           <li>
-            <strong>Spielen (15 min Default).</strong> Bewegung mit WASD, Tasks mit E, Vents mit V
-            (nur Chaos), Sabotage-Buttons rechts unten (nur Chaos), Ability-Button für aktive
-            Rollen. Eigene Coffee-Energy tickt runter und beeinflusst Geschwindigkeit.
+            <strong>Release-Fenster.</strong> Die Uhr läuft 15 Minuten. Das Release-Team arbeitet,
+            die Chaos-Agenten stören.
           </li>
           <li>
-            <strong>Body &amp; Meeting.</strong> Force-Reboots hinterlassen Bodies. Wer einen Body
-            findet, kann reporten &rarr; Meeting. Im War Room kann jeder einmal pro Runde ein
-            Emergency-Meeting auslösen, auch ohne Body. Der Scrum Master kann zusätzlich via
-            Standup-Ability ein Meeting auch außerhalb triggern.
+            <strong>Meeting.</strong> Wer eine Leiche meldet oder im War Room Alarm schlägt, holt
+            alle an einen Tisch.
           </li>
-          <li>
-            <strong>Win-Conditions</strong> (first-to-fire): Pipeline kollabiert &rarr; Chaos
-            gewinnt. Alle Chaos ausgevoted &rarr; Release gewinnt. Release-Progress 100&nbsp;%
-            &rarr; Release gewinnt. 15&nbsp;min abgelaufen &rarr; Chaos gewinnt.
-          </li>
-          <li>
-            <strong>Endscreen.</strong> Rollen-Reveal, Per-Player-Stats, Awards (Pipeline Whisperer,
-            Vibe of the Round, Held der Kaffeemaschine, …) und ein AI-styled Postmortem-Text als
-            Diskussionsfutter.
-          </li>
+          <li><strong>Ende.</strong> Rollen, Statistik, Auszeichnungen und ein Postmortem.</li>
         </ol>
-        <figure class="screenshot">
+        <div class="two">
+          <div>
+            <h3>Release-Team gewinnt</h3>
+            <ul>
+              <li>Release-Fortschritt bei 100 %</li>
+              <li>alle Chaos-Agenten sind raus</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Chaos gewinnt</h3>
+            <ul>
+              <li>Pipeline-Stabilität bei 0 %</li>
+              <li>Incidents bei 100 %</li>
+              <li>die Kernschmelze läuft durch</li>
+              <li>die Zeit ist um</li>
+              <li>so viele Chaos-Agenten wie Release-Leute übrig</li>
+            </ul>
+          </div>
+        </div>
+        <figure>
           <img
             src="/static/images/screenshots/02-lobby-with-role.png"
-            alt="Lobby mit Wunschrolle-Picker"
+            alt="Lobby mit Spielerliste und Wunschrolle"
+            width="1280"
+            height="720"
             loading="lazy"
           />
-          <figcaption>Lobby mit Wunschrolle &mdash; "will: DevOps" als Tag am Spieler.</figcaption>
+          <figcaption>Die Lobby in der 3D-Version.</figcaption>
         </figure>
       </section>
 
-      <!-- Rollen Detail -->
-      <section id="rollen-detail" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_03</span>
-          <h2>Rollen &mdash; 5 Release + 3 Chaos</h2>
-        </div>
-        <div class="prose">
-          <p>
-            Jede Rolle hat <strong>Stärken</strong> (× 1.35 Task-Speed in passenden Kategorien),
-            <strong>Schwächen</strong> (× 0.75), ein <strong>Coffee-Profil</strong> (Decay-Rate +
-            Max-Energy) und meist eine <strong>aktive Fähigkeit</strong> (1× pro Runde).
-          </p>
-        </div>
-
-        <h3 class="rolle-team-title rolle-team-release">Release-Team</h3>
-        <div class="rolle-grid">
-          <article class="rolle-card rolle-release">
-            <h4>Developer</h4>
-            <p class="rolle-blurb">Code-Spezialist • PRs &amp; Tests</p>
-            <ul class="rolle-traits">
-              <li><strong>Stark:</strong> Code (PRs, Tests, Release-Notes)</li>
-              <li><strong>Schwach:</strong> Support-Tasks</li>
-              <li><strong>Coffee:</strong> normaler Decay</li>
-              <li><strong>Fähigkeit:</strong> &mdash;</li>
-            </ul>
-          </article>
-
-          <article class="rolle-card rolle-release rolle-highlight">
-            <h4>DevOps Engineer</h4>
-            <p class="rolle-blurb">Infra-Spezialist • Pipeline &amp; Deploys</p>
-            <ul class="rolle-traits">
-              <li><strong>Stark:</strong> Infra (CI/CD, Logs, Deploy)</li>
-              <li><strong>Schwach:</strong> Code, Scope</li>
-              <li><strong>Coffee:</strong> hohe Abhängigkeit (1.5× Decay)</li>
-              <li><strong>Fähigkeit:</strong> Rollback &mdash; +18 Pipeline</li>
-              <li><span class="singleton-tag">max 1× pro Runde</span></li>
-            </ul>
-          </article>
-
-          <article class="rolle-card rolle-release">
-            <h4>QA Lead</h4>
-            <p class="rolle-blurb">Test-Spezialistin • Logs &amp; Repro</p>
-            <ul class="rolle-traits">
-              <li><strong>Stark:</strong> Code, Legacy</li>
-              <li><strong>Schwach:</strong> Infra</li>
-              <li><strong>Coffee:</strong> stabil (0.6× Decay)</li>
-              <li><strong>Fähigkeit:</strong> Reproduce Bug &mdash; flagged letzte Aktion</li>
-              <li><span class="singleton-tag">max 1× pro Runde</span></li>
-            </ul>
-          </article>
-
-          <article class="rolle-card rolle-release">
-            <h4>Scrum Master</h4>
-            <p class="rolle-blurb">Process-Lead • Scope &amp; Standup</p>
-            <ul class="rolle-traits">
-              <li><strong>Stark:</strong> Scope</li>
-              <li><strong>Schwach:</strong> Infra</li>
-              <li><strong>Coffee:</strong> leicht reduziert (0.8×)</li>
-              <li>
-                <strong>Fähigkeit:</strong> Standup &mdash; ruft Meeting (auch außerhalb War Room)
-              </li>
-              <li><span class="singleton-tag">max 1× pro Runde</span></li>
-            </ul>
-          </article>
-
-          <article class="rolle-card rolle-release rolle-highlight">
-            <h4>Caffeine Collector</h4>
-            <p class="rolle-blurb">Support • Coffee Run</p>
-            <ul class="rolle-traits">
-              <li><strong>Stark:</strong> Support (Kaffee)</li>
-              <li><strong>Schwach:</strong> Code, Infra</li>
-              <li><strong>Coffee:</strong> sehr stabil (0.5×), max <strong>130</strong></li>
-              <li>
-                <strong>Fähigkeit:</strong> Coffee Run &mdash; +35 Coffee an alle in 220&nbsp;px
-              </li>
-              <li><span class="singleton-tag">max 1× pro Runde</span></li>
-            </ul>
-          </article>
-        </div>
-
-        <h3 class="rolle-team-title rolle-team-chaos">Chaos-Agenten</h3>
-        <p class="prose-note">
-          Alle drei Chaos-Varianten sehen für Außenstehende identisch aus &mdash; "Chaos-Agent"
-          steht nur im eigenen Role-Intro. Sie unterscheiden sich nur in den verfügbaren Sabotagen.
+      <section id="rollen">
+        <h2>Rollen</h2>
+        <p>
+          Passende Aufgaben gehen schneller von der Hand, unpassende langsamer. Die meisten
+          Fähigkeiten gibt es einmal pro Runde. Ab sieben Spielern sind zwei Chaos-Agenten dabei, ab
+          elf drei.
         </p>
-        <div class="rolle-grid">
-          <article class="rolle-card rolle-chaos">
-            <h4>Vibe Coder</h4>
-            <p class="rolle-blurb">AI-Chaos • Code, CI, Vibe</p>
-            <p class="rolle-desc">
-              Committet direkt auf main, schmückt Tests mit Hallucinations, lässt die Pipeline
-              "atmen" &mdash; auf seine Art.
-            </p>
-            <ul class="rolle-traits">
-              <li>
-                <strong>Sabotagen:</strong> ci_cd_red, flaky_tests, merge_conflict_storm,
-                fake_customer_request
-              </li>
-            </ul>
-          </article>
-
-          <article class="rolle-card rolle-chaos">
-            <h4>Rogue Consultant</h4>
-            <p class="rolle-blurb">Process-Chaos • Meetings, Scope</p>
-            <p class="rolle-desc">
-              Erfindet Customer Requests, zieht Leute in unnötige Meetings, wird dafür bezahlt,
-              alles zu blockieren.
-            </p>
-            <ul class="rolle-traits">
-              <li>
-                <strong>Sabotagen:</strong> mandatory_meeting, fake_customer_request, coffee_outage,
-                merge_conflict_storm
-              </li>
-            </ul>
-          </article>
-
-          <article class="rolle-card rolle-chaos">
-            <h4>Shadow Admin</h4>
-            <p class="rolle-blurb">Infra-Chaos • Outages</p>
-            <p class="rolle-desc">
-              Hat root, kappt Slack, killt die Beleuchtung, lässt das Pager-System brennen.
-            </p>
-            <ul class="rolle-traits">
-              <li>
-                <strong>Sabotagen:</strong> lights_out, comms_outage, ci_cd_red, mandatory_meeting
-              </li>
-            </ul>
-          </article>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Release-Team</th>
+                <th>Stark bei</th>
+                <th>Schwach bei</th>
+                <th>Kaffeeverbrauch</th>
+                <th>Fähigkeit</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="badge" data-role="developer"></span>Developer</th>
+                <td>Code</td>
+                <td>Support</td>
+                <td>normal</td>
+                <td>keine</td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  <span class="badge" data-role="devops_engineer"></span>DevOps Engineer
+                </th>
+                <td>Infra</td>
+                <td>Code, Scope</td>
+                <td>1,5-fach</td>
+                <td>Rollback: Pipeline +18</td>
+              </tr>
+              <tr>
+                <th scope="row"><span class="badge" data-role="qa_lead"></span>QA Lead</th>
+                <td>Code, Legacy</td>
+                <td>Infra</td>
+                <td>0,6-fach</td>
+                <td>
+                  Reproduce Bug: sagt allen, in welchem Raum die letzte Sabotage ausgelöst wurde und
+                  wann
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  <span class="badge" data-role="scrum_master"></span>Scrum Master
+                </th>
+                <td>Scope</td>
+                <td>Infra</td>
+                <td>0,8-fach</td>
+                <td>Standup: zusätzliches Meeting, von überall</td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  <span class="badge" data-role="caffeine_collector"></span>Caffeine Collector
+                </th>
+                <td>Support</td>
+                <td>Code, Infra</td>
+                <td>0,5-fach, fasst 130</td>
+                <td>Coffee Run: +35 Kaffee für alle im Umkreis von 220 px</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-
-        <figure class="screenshot screenshot-narrow">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Chaos-Agenten</th>
+                <th>Sabotagen</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><span class="badge" data-role="vibe_coder"></span>Vibe Coder</th>
+                <td>
+                  CI/CD Rot, Flaky Tests, Merge Conflict Storm, Fake Customer Request, Prod ist Lava
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  <span class="badge" data-role="rogue_consultant"></span>Rogue Consultant
+                </th>
+                <td>
+                  Mandatory Meeting, Fake Customer Request, Kaffee leer, Merge Conflict Storm, Prod
+                  ist Lava
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  <span class="badge" data-role="shadow_admin"></span>Shadow Admin
+                </th>
+                <td>PagerDuty-Storm, Slack-Down, CI/CD Rot, Mandatory Meeting, Prod ist Lava</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Chaos-Agenten kennen sich untereinander. Ihre Namen stehen auf der Rollenkarte, in der
+          Abstimmung sind sie markiert, und über dem Kopf trägt das Namensschild ein rotes Zeichen.
+        </p>
+        <figure>
           <img
             src="/static/images/screenshots/03-role-intro-modal.png"
-            alt="Role-Intro-Modal für Vibe Coder"
+            alt="Rollenkarte beim Rundenstart"
+            width="1280"
+            height="720"
             loading="lazy"
           />
-          <figcaption>
-            Das Role-Intro-Modal zeigt deine Rolle, Theme und drei persönliche Aufgaben &mdash; für
-            Chaos sind das plausible Tarn-Tasks.
-          </figcaption>
+          <figcaption>Deine Rollenkarte sieht außer dir niemand.</figcaption>
         </figure>
       </section>
 
-      <!-- Tasks + Coffee -->
-      <section id="tasks" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_04</span>
-          <h2>Persönliche Tasks &amp; Coffee-Energy</h2>
-        </div>
-        <div class="prose">
-          <p>
-            Nicht jeder Spieler kann alle Tasks gleich gut. Beim Rundenstart bekommt jeder
-            <strong>3 persönliche Aufgaben</strong>:
-          </p>
-          <ul class="prose-list">
-            <li>
-              <strong>Release-Team:</strong> 2 Tasks aus den Stärke-Kategorien der Rolle + 1 freie.
-              Im HUD mit ★ markiert. Andere Tasks dürfen auch erledigt werden, aber langsamer.
-            </li>
-            <li>
-              <strong>Chaos-Agenten:</strong> 3 Fake-Tasks passend zur Tarn-Persona. Beobachter
-              sehen denselben Busy-State wie bei echter Arbeit.
-            </li>
-          </ul>
-          <p class="prose-quote">
-            <span class="prose-quote-mark">&gt;</span>
-            Das ist der eigentliche Trick: Persönliche Tasks erzeugen Alibis ("Ich war im Server
-            Room, weil ich Deployment fixen musste") und Verdacht ("Warum war der Scrum Master beim
-            CI-Terminal?") &mdash; ohne dass das Spiel jemandem sagt, wer wirklich Chaos ist.
-          </p>
-        </div>
+      <section id="aufgaben">
+        <h2>Aufgaben</h2>
+        <p>
+          Acht Aufgaben, jede mit eigenem Minispiel. Drei davon sind deine, helfen darfst du
+          überall. Eine erledigte Aufgabe ist 20 Sekunden lang gesperrt, danach kann sie wieder
+          jemand machen. Beim Arbeiten schwebt eine Sprechblase über deinem Kopf. Bei einer Sabotage
+          auch, von außen ist beides nicht zu unterscheiden.
+        </p>
+        <dl>
+          <div>
+            <dt>Unit Tests fixen</dt>
+            <dd>kaputte Tests in der richtigen Reihenfolge anklicken</dd>
+          </div>
+          <div>
+            <dt>Pull Request reviewen</dt>
+            <dd>zwei kritische Zeilen im Diff finden</dd>
+          </div>
+          <div>
+            <dt>Deployment reparieren</dt>
+            <dd>Stecker und Buchsen gleicher Farbe verbinden</dd>
+          </div>
+          <div>
+            <dt>Kaffee auffüllen</dt>
+            <dd>im richtigen Moment stoppen</dd>
+          </div>
+          <div>
+            <dt>Logs analysieren</dt>
+            <dd>alle ERROR-Zeilen markieren</dd>
+          </div>
+          <div>
+            <dt>Legacy-Service beruhigen</dt>
+            <dd>drei Werte gleichzeitig im grünen Bereich halten</dd>
+          </div>
+          <div>
+            <dt>Scope reduzieren</dt>
+            <dd>Tickets streichen, bis der Sprint passt</dd>
+          </div>
+          <div>
+            <dt>Release Notes schreiben</dt>
+            <dd>Commits in Kategorien sortieren</dd>
+          </div>
+        </dl>
+        <figure>
+          <img
+            src="/static/images/godot/minigame-sprint-trim.png"
+            alt="Minispiel Scope reduzieren in der 3D-Version"
+            width="1280"
+            height="720"
+            loading="lazy"
+          />
+          <figcaption>Scope reduzieren in der 3D-Version. Rote Tickets bleiben drin.</figcaption>
+        </figure>
+      </section>
 
-        <figure class="screenshot">
+      <section id="kaffee">
+        <h2>Kaffee</h2>
+        <p>
+          Voll aufgefüllt reicht dein Kaffee rund vier Minuten, je nach Rolle auch kürzer oder
+          deutlich länger. Ab 80 arbeitest du schneller, unter 15 läufst und arbeitest du langsamer.
+          Auffüllen geht an der Kaffeemaschine in der Küche; wer daneben steht, bekommt etwas ab.
+        </p>
+        <figure>
           <img
             src="/static/images/screenshots/04-game-hud.png"
-            alt="In-Game HUD mit persönlichen Tasks und Coffee-Pille"
+            alt="Anzeigen in der 3D-Version: Aufgaben, Team-Werte und eigener Kaffee"
+            width="1280"
+            height="720"
             loading="lazy"
           />
           <figcaption>
-            HUD im Spiel: links die persönliche Task-Liste mit ★, oben Stats inkl.
-            <strong>"DU 44"</strong>-Pille (eigene Coffee-Energy), rechts die Sabotage-Buttons mit
-            Object-Type-Hints für Chaos.
+            Links deine Aufgaben, oben die Team-Werte und dein eigener Kaffee.
           </figcaption>
         </figure>
-
-        <h3 class="sub-h3">Coffee-Energy &mdash; warum die Kitchen plötzlich wichtig ist</h3>
-        <div class="prose">
-          <p>
-            Jeder Spieler hat eigene Coffee-Energy (0..max). Decay 1.4/s &times; Rolle-Modifier.
-            Effekt:
-          </p>
-        </div>
-        <table class="coffee-table">
-          <thead>
-            <tr>
-              <th>Coffee-Level</th>
-              <th>Effekt</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>≥ 80</td>
-              <td>Task-Bonus (schneller arbeiten)</td>
-            </tr>
-            <tr>
-              <td>15..79</td>
-              <td>normal</td>
-            </tr>
-            <tr>
-              <td>&lt; 15</td>
-              <td>Speed-Penalty + Movement-Slowdown (Pille pulsiert rot)</td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="prose">
-          <p>Refill-Optionen:</p>
-          <ul class="prose-list">
-            <li>
-              <strong>refill_coffee-Task</strong> in der Kitchen &rarr; eigene Energy auf max + +15
-              für Nachbarn in 180&nbsp;px (kleiner Splash am Tisch).
-            </li>
-            <li>
-              <strong>Coffee Run</strong> (Caffeine-Collector-Ability) &rarr; +35 Coffee an alle in
-              220&nbsp;px.
-            </li>
-            <li>
-              <strong>coffee_outage-Sabotage</strong> setzt globalen Team-Coffee auf 0 und halbiert
-              alle Spieler auf 40&nbsp;% ihrer Max-Energy.
-            </li>
-          </ul>
-        </div>
       </section>
 
-      <!-- Mini-Games -->
-      <section id="mini-games" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_04b</span>
-          <h2>Mini-Games &mdash; jede Task ein Mechanik-Spiel</h2>
+      <section id="sicht">
+        <h2>Sicht</h2>
+        <p>
+          Du siehst andere nur in deinem Umkreis und nur, wenn keine Wand dazwischen ist. Möbel
+          verdecken nichts. Was du nicht sehen kannst, schickt dir der Server auch nicht, Mitlesen
+          im Browser bringt also nichts.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Wer</th>
+                <th>Sichtweite</th>
+                <th>Bei Licht aus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Release-Team</th>
+                <td>700 px</td>
+                <td>220 px</td>
+              </tr>
+              <tr>
+                <th scope="row">Chaos-Agenten</th>
+                <td>780 px</td>
+                <td>780 px</td>
+              </tr>
+              <tr>
+                <th scope="row">Geister</th>
+                <td>alles</td>
+                <td>alles</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div class="prose">
-          <p>
-            <strong>Alle 8 Tasks haben Mini-Games.</strong> Server-authoritative Plugin-
-            Architektur: der Server kennt den Wahrheitszustand jeder Mini-Game-Session, Browser- und
-            Godot-Client mirror'n die View. Acht verschiedene Mechanik-Patterns, damit kein Task
-            sich anfühlt wie der andere.
-          </p>
-          <figure class="screenshot">
-            <img
-              src="/static/images/godot/minigame-sprint-trim.png"
-              alt="Sprint-Trim Mini-Game im Godot-Client: 6 Tickets mit Story-Points, Restpunkte 39 / Sprint-Budget 18"
-            />
-            <figcaption>
-              &bdquo;Scope reduzieren&ldquo; im Godot-3D-Client &mdash; Tickets aus dem Sprint
-              picken (Subset-by-Constraint).
-            </figcaption>
-          </figure>
-          <ul class="prose-list">
-            <li>
-              <code>fix_unit_tests</code> &mdash; <strong>Test-Suite-Repair</strong> (Sequencing)
-            </li>
-            <li>
-              <code>analyze_logs</code> &mdash; <strong>Log-Filter</strong> (Filter-by-Criterion)
-            </li>
-            <li><code>repair_deployment</code> &mdash; <strong>Cable-Pairing</strong> (Pairing)</li>
-            <li><code>refill_coffee</code> &mdash; <strong>Coffee-Pour</strong> (Timing)</li>
-            <li>
-              <code>reduce_scope</code> &mdash; <strong>Sprint-Trim</strong> (Subset-by-Constraint)
-            </li>
-            <li>
-              <code>review_pr</code> &mdash; <strong>Diff-Review</strong> (Multi-Select-by-
-              Criterion / Spot-the-Bug)
-            </li>
-            <li>
-              <code>calm_legacy_service</code> &mdash; <strong>Stability-Balance</strong> (alle drei
-              Metriken im grünen Band halten)
-            </li>
-            <li>
-              <code>write_release_notes</code> &mdash; <strong>Release-Notes</strong> (Click-to-
-              Cycle-Sort)
-            </li>
-          </ul>
-        </div>
+        <p>Zum Einordnen: Das Open Space der Standardkarte ist 1600 px breit.</p>
       </section>
 
-      <!-- Sabotagen -->
-      <section id="sabotagen" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_05</span>
-          <h2>Sabotagen &mdash; an Themen-Objekte gebunden</h2>
+      <section id="sabotagen">
+        <h2>Sabotagen</h2>
+        <p>
+          Sabotiert wird an denselben Terminals, an denen auch gearbeitet wird. Wer dort steht,
+          macht sich also nicht automatisch verdächtig.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Sabotage</th>
+                <th>Wirkung</th>
+                <th>Terminal</th>
+                <th>Pause</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">CI/CD Rot</th>
+                <td>Pipeline -20</td>
+                <td>CI-Konsole</td>
+                <td>60 s</td>
+              </tr>
+              <tr>
+                <th scope="row">Flaky Tests</th>
+                <td>Incidents +30</td>
+                <td>QA-Terminal</td>
+                <td>60 s</td>
+              </tr>
+              <tr>
+                <th scope="row">Merge Conflict Storm</th>
+                <td>Pipeline -10, Incidents +25</td>
+                <td>Git-Terminal</td>
+                <td>70 s</td>
+              </tr>
+              <tr>
+                <th scope="row">Kaffee leer</th>
+                <td>Teamkaffee auf 0, alle höchstens 40 %</td>
+                <td>Kaffeemaschine</td>
+                <td>75 s</td>
+              </tr>
+              <tr>
+                <th scope="row">Mandatory Meeting</th>
+                <td>alle kurz langsam</td>
+                <td>Meeting-Screen</td>
+                <td>90 s</td>
+              </tr>
+              <tr>
+                <th scope="row">Fake Customer Request</th>
+                <td>Release -15</td>
+                <td>Release-Console, Meeting-Screen</td>
+                <td>90 s</td>
+              </tr>
+              <tr>
+                <th scope="row">PagerDuty-Storm</th>
+                <td>Licht aus, bis jemand das Panel repariert</td>
+                <td>Monitoring-Konsole</td>
+                <td>70 s</td>
+              </tr>
+              <tr>
+                <th scope="row">Slack-Down</th>
+                <td>Aufgabenliste weg, bis jemand das Panel repariert</td>
+                <td>Monitoring- oder CI-Konsole</td>
+                <td>80 s</td>
+              </tr>
+              <tr>
+                <th scope="row">Prod ist Lava</th>
+                <td>Kernschmelze</td>
+                <td>CI- oder Monitoring-Konsole</td>
+                <td>120 s</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div class="prose">
-          <p>
-            Acht Sabotagen, jede mit eigenem Cooldown. Aber wichtig:
-            <strong>Chaos kann sie nicht von überall triggern</strong>. Jede Sabotage hat einen
-            <em>Object-Type-Anchor</em> &mdash; und der ist <strong>derselbe Anchor</strong>, den
-            auch das Release-Team für die zugehörige Task nutzt.
-          </p>
-          <p class="prose-quote">
-            <span class="prose-quote-mark">&gt;</span>
-            Wäre der Trigger-Spot ein eigenes "Sabotage-Terminal", wäre jeder, der dort steht,
-            sofort verdächtig. Same Anchor &rarr; Beobachter sehen "X arbeitet am CI-Terminal" und
-            müssen raten, ob das eine Repair, eine echte Task oder eine Sabotage ist. Genau diese
-            Ambiguität trägt die Diskussion.
-          </p>
-        </div>
-
-        <table class="sabotage-table">
-          <thead>
-            <tr>
-              <th>Sabotage</th>
-              <th>Effekt</th>
-              <th>Object-Type</th>
-              <th>Trigger-Ort (Default-Map)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>CI/CD Rot</td>
-              <td>Pipeline -20</td>
-              <td><code>ci_console</code></td>
-              <td>Server Room (an <code>repair_deployment</code>)</td>
-            </tr>
-            <tr>
-              <td>Flaky Tests</td>
-              <td>Incidents +30</td>
-              <td><code>qa_terminal</code></td>
-              <td>Open Space (an <code>fix_unit_tests</code>)</td>
-            </tr>
-            <tr>
-              <td>Merge Conflict Storm</td>
-              <td>Pipeline -10, Incidents +25</td>
-              <td><code>git_terminal</code></td>
-              <td>Open Space (an <code>review_pr</code>)</td>
-            </tr>
-            <tr>
-              <td>Coffee Outage</td>
-              <td>Team-Coffee = 0; alle auf 40 % Max-Energy</td>
-              <td><code>coffee_machine</code></td>
-              <td>Kitchen (an <code>refill_coffee</code>)</td>
-            </tr>
-            <tr>
-              <td>Mandatory Meeting</td>
-              <td>5 s alle langsam</td>
-              <td><code>meeting_screen</code></td>
-              <td>Meeting Room (an <code>reduce_scope</code>)</td>
-            </tr>
-            <tr>
-              <td>Fake Customer Request</td>
-              <td>Release -15</td>
-              <td><code>release_console</code> / <code>meeting_screen</code></td>
-              <td>Meeting Room</td>
-            </tr>
-            <tr>
-              <td>PagerDuty-Storm</td>
-              <td>Sicht reduziert auf 150 px Radius</td>
-              <td><code>monitoring_panel</code></td>
-              <td>Server Room (an <code>analyze_logs</code>)</td>
-            </tr>
-            <tr>
-              <td>Slack-Down</td>
-              <td>Tasks + andere Sabotagen blockiert</td>
-              <td><code>monitoring_panel</code> / <code>ci_console</code></td>
-              <td>Server Room</td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div class="prose">
-          <p>
-            <strong>PagerDuty-Storm</strong> und <strong>Slack-Down</strong> haben zusätzlich
-            <em>Repair-Panels</em> mit 50&nbsp;px Reichweite, an denen jeder Lebende sie reparieren
-            kann.
-          </p>
-          <p>
-            <strong>Vents</strong> (chaos-only) bieten Tunnel zwischen Open Space, Server Room und
-            Legacy Basement. <strong>Force-Reboot</strong> ist der Take-Down, mit 25&nbsp;s Cooldown
-            und im War-Room gesperrt.
-          </p>
-        </div>
+        <p>
+          Dazu kommen Schächte, durch die nur Chaos-Agenten abkürzen können, und der Force-Reboot:
+          Wer näher als 64 px steht, kann ausgeschaltet werden. Danach sind 25 Sekunden Pause, nach
+          Rundenstart und jedem Meeting mindestens 15.
+        </p>
       </section>
 
-      <!-- Meetings -->
-      <section id="meetings" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_06</span>
-          <h2>Meetings &mdash; Hinweise statt Beweise</h2>
-        </div>
-        <div class="prose">
-          <p>
-            Wenn ein Body reportet wird oder jemand ein Emergency ausruft, friert die Runde ein und
-            der Meeting-Screen kommt hoch. Er zeigt <strong>Kontext</strong>, aber keine Beweise:
-          </p>
-          <ul class="prose-list">
-            <li><strong>Reporter</strong> &mdash; wer hat Body gefunden / Meeting ausgelöst</li>
-            <li><strong>Body-Ort</strong> &mdash; z.&nbsp;B. "Body von Anna im Server Room"</li>
-            <li>
-              <strong>Letzte 6 Events</strong> &mdash; Sabotagen, Repairs, Reports der letzten
-              Sekunden
-            </li>
-            <li><strong>Voting-Liste</strong> der Lebenden + Skip-Option</li>
-          </ul>
-          <p>
-            Jeder Lebende hat eine Stimme (Re-Vote überschreibt). Nach 60&nbsp;s oder wenn alle
-            voted haben &rarr; höchste Anzahl wird eliminiert (Skip oder Tie &rarr; niemand).
-            Geister dürfen nicht voten oder reporten &mdash; sie können aber weiter Tasks erledigen
-            und damit dem Release-Team auch nach dem Tod helfen.
-          </p>
-        </div>
+      <section id="kernschmelze">
+        <h2>Kernschmelze</h2>
+        <p>
+          Die stärkste Sabotage. In den ersten 45 Sekunden der Runde ist sie gesperrt, danach kann
+          jeder Chaos-Agent sie auslösen.
+        </p>
+        <ul>
+          <li>60 Sekunden Countdown. Läuft er ab, gewinnt Chaos sofort.</li>
+          <li>
+            Zwei Hotfix-Punkte in verschiedenen Räumen. Wer dort F drückt, hält den Punkt 12
+            Sekunden lang. Gelöst ist es, wenn zwei verschiedene Leute beide Punkte gleichzeitig
+            halten.
+          </li>
+          <li>
+            Leben nur noch drei oder weniger, darf eine Person beide Punkte halten, und sie bleiben
+            gehalten.
+          </li>
+          <li>
+            Alle zehn Sekunden läuft ein weiterer Raum voll. War Room und Hotfix-Räume bleiben
+            trocken.
+          </li>
+          <li>
+            In der Lava kommst du nur gut halb so schnell voran und verlierst acht Kaffee pro
+            Sekunde.
+          </li>
+          <li>
+            Ein Notfall-Meeting geht währenddessen nicht. Wer eine Leiche meldet, beendet die
+            Kernschmelze.
+          </li>
+        </ul>
       </section>
 
-      <!-- AI-NPCs / Bots -->
-      <section id="bots" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_06b</span>
-          <h2>AI-NPCs &mdash; Lobby-Filler statt Wartepausen</h2>
-        </div>
-        <div class="prose">
-          <p>
-            Wenn weniger als sechs Menschen da sind, kann der Host <strong>KI-Bots</strong> in die
-            Lobby einladen. &bdquo;+ Bot hinzufügen&ldquo; in der Lobby &mdash; ein neuer Spieler
-            mit Namen wie <em>Bot-Promptly</em>, <em>Bot-Cursor-Sr.</em>,
-            <em>Bot-StackOverflow</em> oder <em>Bot-Junior</em> taucht auf. Im Spiel mit einem
-            <code>[BOT]</code>-Tag über dem Sprite, in der Lobby mit Kick-Button.
-          </p>
-          <p>
-            Die Bots laufen LLM-getrieben durch die Map: alle 5&nbsp;s pro Bot fragt der Server das
-            LLM nach dem nächsten Intent (&bdquo;welche Task soll der Bot als Nächstes
-            machen?&ldquo;). Pathfinding, Movement, Voting und Body-Report sind deterministisch im
-            Server &mdash; das LLM darf nur das &bdquo;Was&ldquo;, nicht das &bdquo;Wie&ldquo;
-            entscheiden. Reactive Overrides reagieren sofort wenn ein Bot einen Body in Sichtweite
-            hat.
-          </p>
-          <ul class="prose-list">
-            <li>
-              <strong>Provider:</strong> Anthropic Claude Haiku (Default) oder lokales
-              OpenAI-kompatibles (z.&nbsp;B. Ollama mit Gemma&nbsp;4). Auswahl per Env-Vars,
-              Fallback auf Heuristik wenn nichts gesetzt ist.
-            </li>
-            <li>
-              <strong>Phase 1: nur Release-Team-Bots.</strong> Chaos-Bots brauchen Game-Sense
-              (Timing, Alibi-Building) und sind eigener Slice.
-            </li>
-            <li>
-              <strong>Bots skippen Mini-Games.</strong> Sie halten den Task einfach 4&ndash;6 s und
-              das gibt den Reward &mdash; bewusste Design-Entscheidung, damit Bots Räume füllen
-              statt DOM-Klicks zu spielen.
-            </li>
-            <li>
-              <strong>LLM-Calls non-blocking.</strong> Jeder Call läuft im ThreadPool, der
-              20-Hz-Tick blockiert nie. Wenn Anthropic mal langsam ist, fällt der Bot kurz auf
-              Heuristik zurück und nimmt das LLM-Result beim nächsten Pick.
-            </li>
-          </ul>
-        </div>
+      <section id="meetings">
+        <h2>Meetings</h2>
+        <p>
+          60 Sekunden für Chat und Abstimmung. Ihr seht, wer gemeldet hat, wo die Leiche lag und was
+          zuletzt passiert ist. Wer die meisten Stimmen hat, fliegt; bei Gleichstand oder zu vielen
+          Enthaltungen passiert nichts. Danach erfahrt ihr, ob es ein Chaos-Agent war.
+        </p>
+        <p>
+          Jeder kann einmal pro Runde im War Room selbst ein Meeting einberufen. Wer raus ist, spukt
+          weiter: Geister sehen alles, erledigen Aufgaben und chatten untereinander, stimmen aber
+          nicht mehr ab.
+        </p>
       </section>
 
-      <!-- Endscreen -->
-      <section id="endscreen" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_07</span>
-          <h2>Endscreen &mdash; Awards &amp; AI-Postmortem</h2>
-        </div>
-        <div class="prose">
-          <p>
-            Nach Spielende werden Rollen aufgedeckt und der Server liefert ein
-            <code>final_summary</code>:
-          </p>
-          <ul class="prose-list">
-            <li>
-              <strong>Per-Player-Stats</strong>: Tasks erledigt, Sabotagen ausgelöst, Coffee am
-              Ende, Ability genutzt, lebt/tot.
-            </li>
-            <li>
-              <strong>Awards</strong> kuratiert aus Stats: <em>Pipeline Whisperer</em> (meiste
-              Tasks), <em>Vibe of the Round</em> (meiste Sabotagen),
-              <em>Held der Kaffeemaschine</em> (höchste End-Coffee-Energy),
-              <em>Most Suspicious Innocent</em> (Release-Spieler, der ausgevoted wurde).
-            </li>
-            <li>
-              <strong>AI-Postmortem</strong>: mehrzeiliger LLM-styled Text. Liest sich wie
-              <em
-                >"Generated by Claude (vibes-only mode). Das Release-Team hat es über die Linie
-                gebracht. Knapp, mit viel Kaffee und weniger Würde als erhofft."</em
-              >
-            </li>
-          </ul>
-          <p>Das ist der Moment, in dem Leute lachen und "noch eine Runde" sagen.</p>
-        </div>
+      <section id="bots">
+        <h2>Bots</h2>
+        <p>
+          Bots füllen die Runde auf und können jede Rolle bekommen. Im Release-Team arbeiten sie,
+          reparieren Panels und Hotfix-Punkte und melden Leichen. Als Chaos-Agenten täuschen sie
+          Aufgaben vor, sabotieren, nutzen Schächte und schlagen zu, wenn es niemand sieht. Im
+          Meeting schreiben sie ein, zwei Sätze und stimmen danach ab, wer ihnen verdächtig
+          vorkommt.
+        </p>
+        <p>
+          Das alles geht ohne KI-Dienst. Wer den Server selbst betreibt, kann ein Sprachmodell
+          anschließen, das den Bots ihre Ziele vorschlägt.
+        </p>
       </section>
 
-      <!-- AI-Flavor -->
-      <section id="ai" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_08</span>
-          <h2>AI-Flavor durchgehend</h2>
+      <section id="karten">
+        <h2>Karten</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Karte</th>
+                <th>Größe</th>
+                <th>Räume</th>
+                <th>Einrichtung</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Office Complex</th>
+                <td>6400 x 3800 px</td>
+                <td>13</td>
+                <td>920 Objekte, voreingestellt</td>
+              </tr>
+              <tr>
+                <th scope="row">Default Office</th>
+                <td>4800 x 3200 px</td>
+                <td>6</td>
+                <td>44 Objekte, übersichtlich</td>
+              </tr>
+              <tr>
+                <th scope="row">Datacenter</th>
+                <td>6100 x 3750 px</td>
+                <td>13</td>
+                <td>716 Objekte</td>
+              </tr>
+              <tr>
+                <th scope="row">Small Arena</th>
+                <td>2400 x 1600 px</td>
+                <td>4</td>
+                <td>leer, für schnelle Runden</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-        <div class="prose">
-          <p>
-            Wir sind eine KI-Firma &mdash; entsprechend zieht sich AI-Theming durch das ganze Spiel:
-          </p>
-          <ul class="prose-list">
-            <li>
-              <strong>Vibe Coder</strong> als prominente Chaos-Rolle &mdash; Karikatur des "AI Pair
-              Programmer", der direkt auf main pusht.
-            </li>
-            <li>
-              <strong>Sabotage-Eventfeed-Texte</strong> mit LLM-Vibes:
-              <ul class="prose-list">
-                <li><em>"CI hatte einen Hallucinations-Anfall."</em></li>
-                <li><em>"main ist rot. Vermutlich ein 'kleiner Refactor'."</em></li>
-                <li><em>"Kaffeemaschine meldet 418: I'm a teapot."</em></li>
-                <li><em>"Slack ist down. Productivity steigt kurz."</em></li>
-              </ul>
-            </li>
-            <li>
-              <strong>Postmortem-Generator</strong> spuckt Incident-Reports im AI-Stil aus
-              (procedural mit reichen Templates, später optional via echter LLM-Call).
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <!-- Maps -->
-      <section id="maps" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_08b</span>
-          <h2>Maps &mdash; vier Karten + Editor</h2>
-        </div>
-        <div class="prose">
-          <p>
-            Aktuell vier Maps, in der Lobby per Dropdown wählbar. Pydantic-validiert beim
-            Server-Start, an den Client per <code>room_joined</code> mitgegeben.
-          </p>
-          <ul class="prose-list">
-            <li>
-              <strong>default-office</strong> &mdash; 4800&times;3200&nbsp;px, 6 Räume, 44
-              Möbelstücke. Showcase-Map, balanciert.
-            </li>
-            <li>
-              <strong>office-complex</strong> &mdash; 4800&times;3200&nbsp;px, 9 Räume,
-              <em>390+ Möbelstücke</em>. Wow-Effekt-Map mit echten KayKit-Möbeln.
-            </li>
-            <li>
-              <strong>datacenter</strong> &mdash; 4800&times;3200&nbsp;px, 10 Räume, 147 Möbelstücke
-              (Server-Racks dominieren).
-            </li>
-            <li>
-              <strong>small-arena</strong> &mdash; 1600&times;1200&nbsp;px, 3 Räume. Schnelle
-              Test-Runden.
-            </li>
-          </ul>
-          <p>
-            <code>maps/kinds.json</code> ist die <strong>Single Source of Truth</strong> für
-            MapObject-Kinds (25 Möbel-Typen wie <code>desk</code>, <code>server_rack</code>,
-            <code>coffee_machine</code>). Server validiert Maps gegen die Registry. Browser-
-            Frontend, Editor-3D-Vorschau und Godot-Client lesen alle dynamisch via
-            <code>GET /api/kinds</code> &mdash; ein neues Möbelstück wird einmal in
-            <code>kinds.json</code> ergänzt und ist überall verfügbar.
-          </p>
-          <p>
-            Der <strong>Map-Editor</strong> unter <a href="/editor">/editor</a> hat 2D-Canvas plus
-            Three.js-3D-Vorschau Side-by-Side, Save direkt zum Server, Undo/Redo, Validation-Strip.
-            Designer können ohne Code-Touch Maps komponieren und sofort live testen.
-          </p>
-        </div>
-      </section>
-
-      <!-- Godot-3D-Client -->
-      <section id="godot" class="section section-alt">
-        <div class="section-head">
-          <span class="section-tag">// section_08c</span>
-          <h2>Godot-3D-Client &mdash; parallel zum Browser</h2>
-        </div>
-        <figure class="screenshot">
+        <p>
+          Eigene Karten zeichnest du im <a href="/editor">Map-Editor</a>, mit 3D-Vorschau daneben.
+          Auf diesem Server ist das Speichern abgeschaltet: Lade die Karte als JSON herunter und
+          schick sie als Pull Request.
+        </p>
+        <figure>
           <img
             src="/static/images/godot/aerial-office-complex.png"
-            alt="Godot-3D-Client mit Office-Complex-Map: 9 Räume, ~390 Möbelstücke, 5 Spieler im HUD"
+            alt="Die Karte Office Complex von oben in der 3D-Version"
+            width="1280"
+            height="720"
+            loading="lazy"
           />
-          <figcaption>
-            Godot-3D-Client &mdash; Aerial-View der Office-Complex-Map (9 Räume, 390+ Möbelstücke).
-          </figcaption>
-        </figure>
-        <div class="prose">
-          <p>
-            Seit Tier 4 läuft <strong>Godot 4.6</strong> als paralleler Client neben dem
-            Browser-Frontend. Echte 3D-Assets aus dem KayKit-Bundle (Möbel, Charaktere,
-            Server-Racks), Mobile-Renderer, MSAA 4&times;. Gleiches WebSocket-Protokoll, gleicher
-            Server &mdash; ein Server bedient beide.
-          </p>
-          <p>
-            Der Godot-Client zieht Map und Kinds-Registry zur Laufzeit per HTTP vom Backend
-            (<code>/api/maps/&lt;id&gt;</code>, <code>/api/kinds</code>). Keine Drift zwischen den
-            Welten, keine manuellen Sync-Hooks. Wenn das Backend kurz offline ist, fällt der Client
-            auf lokale Demo-Kopien zurück.
-          </p>
-          <p>
-            Status: Lobby, World, Mini-Games (5/5 portiert), Take-Down, Body-Report, Vents,
-            Endscreen mit Awards, Personal-Tasks, Coffee-Pulse, Ability-Btn, Sabotage-Strip,
-            Eventfeed, Role-Intro-Modal &mdash; alles drin. Restliche Feature-Parität in Arbeit
-            (Tier 4.x).
-          </p>
-        </div>
-      </section>
-
-      <!-- Tech-Stack -->
-      <section id="tech" class="section">
-        <div class="section-head">
-          <span class="section-tag">// section_09</span>
-          <h2>Tech &amp; Architektur</h2>
-        </div>
-        <div class="prose">
-          <p class="prose-quote">
-            <span class="prose-quote-mark">&gt;</span>
-            Architektur-Nordstern: <strong>Python entscheidet, der Client zeigt nur an.</strong>
-            Nichts an Spiellogik im Frontend.
-          </p>
-        </div>
-        <ul class="tech-list">
-          <li>
-            <strong>Backend</strong>: Python 3.12 + FastAPI + Pydantic v2 + asyncio.
-            20-Hz-Tick-Loop. WebSocket-Endpoint <code>/ws</code>. Authoritativ für
-            <em>allen</em> State.
-          </li>
-          <li>
-            <strong>Frontend</strong> (Web-Client): Vanilla HTML/CSS/JS +
-            <code>&lt;canvas&gt;</code>. Keine Build-Pipeline. Nächste Stufe: Godot 4 als polished
-            Primary-Client (Tier 4) &mdash; Browser-Client bleibt als Web-Fallback.
-          </li>
-          <li>
-            <strong>Hosting</strong>: AWS EC2 t4g.nano in eu-central-1, Caddy als HTTPS-
-            Reverse-Proxy, GitHub-Actions-Auto-Deploy auf jedem <code>main</code>-Push.
-          </li>
-          <li>
-            <strong>Tests</strong>: 471 Backend (pytest), 37 Frontend (vitest). Tick-Compute p99 =
-            0.6&nbsp;ms bei 12 Spielern (~84× Headroom auf das 50-ms-Tick-Budget).
-          </li>
-          <li>
-            <strong>Map-System</strong>: Räume, Wände, Türen, Spawn-Punkte, Task-Anker (mit
-            <code>objectType</code>) und Vents als JSON. Map-Editor unter
-            <a href="/editor"><code>/editor</code></a
-            >.
-          </li>
-        </ul>
-        <figure class="screenshot screenshot-narrow">
-          <img src="/static/images/screenshots/05-map-editor.png" alt="Map-Editor" loading="lazy" />
-          <figcaption>
-            Der Map-Editor unter <code>/editor</code> &mdash; reines Client-Tool, exportiert JSON
-            nach <code>docs/maps.md</code>-Schema.
-          </figcaption>
+          <figcaption>Office Complex in der 3D-Version.</figcaption>
         </figure>
       </section>
 
-      <!-- CTA + Links -->
-      <section class="cta-final">
-        <div class="cta-window">
-          <div class="window-bar">
-            <span class="dot dot-red"></span>
-            <span class="dot dot-yellow"></span>
-            <span class="dot dot-green"></span>
-            <span class="window-title">ready &mdash; press enter</span>
+      <section id="steuerung">
+        <h2>Steuerung</h2>
+        <dl class="keys">
+          <div>
+            <dt>WASD, Pfeile</dt>
+            <dd>laufen</dd>
           </div>
-          <div class="window-body">
-            <p class="cmd"><span class="prompt">$</span> ./join_prod_is_lava_round</p>
-            <p class="output">
-              &rarr; Sweet-Spot 6&ndash;10 Spieler, mindestens 4.<br />
-              &rarr; ~10&nbsp;min pro Runde.<br />
-              &rarr; <span class="caret">_</span>
-            </p>
-            <a class="btn btn-primary btn-cta" href="/play">Spielen jetzt &rarr;</a>
+          <div>
+            <dt>E</dt>
+            <dd>Aufgabe starten</dd>
           </div>
-        </div>
+          <div>
+            <dt>F</dt>
+            <dd>Panel reparieren, Hotfix halten</dd>
+          </div>
+          <div>
+            <dt>R</dt>
+            <dd>Leiche melden</dd>
+          </div>
+          <div>
+            <dt>M</dt>
+            <dd>Meeting einberufen, im War Room</dd>
+          </div>
+          <div>
+            <dt>1 bis 6</dt>
+            <dd>Emotes</dd>
+          </div>
+          <div>
+            <dt>Q</dt>
+            <dd>Force-Reboot, nur Chaos</dd>
+          </div>
+          <div>
+            <dt>V, B, N</dt>
+            <dd>Schacht, nur Chaos. In 3D hat jeder Ausgang seine Taste, in 2D wechselt V durch</dd>
+          </div>
+          <div>
+            <dt>Enter</dt>
+            <dd>Chat</dd>
+          </div>
+        </dl>
+        <p>Auf dem Handy nimmst du am besten die 2D-Version: Joystick links, Aktionen rechts.</p>
       </section>
 
-      <section class="docs-links">
-        <h2 class="docs-links-title">Weiterlesen</h2>
-        <ul>
-          <li>
-            <a
-              href="https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/GAME_OVERVIEW.md"
-              target="_blank"
-              rel="noopener"
-              ><code>docs/GAME_OVERVIEW.md</code> &mdash; teilbare Markdown-Version dieser Seite</a
-            >
-          </li>
-          <li>
-            <a
-              href="https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/ROADMAP.md"
-              target="_blank"
-              rel="noopener"
-              ><code>docs/ROADMAP.md</code> &mdash; Tier 0&ndash;7 mit Status</a
-            >
-          </li>
-          <li>
-            <a
-              href="https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/PROTOCOL.md"
-              target="_blank"
-              rel="noopener"
-              ><code>docs/PROTOCOL.md</code> &mdash; vollständiger WebSocket-Vertrag</a
-            >
-          </li>
-          <li>
-            <a
-              href="https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/ARCHITECTURE.md"
-              target="_blank"
-              rel="noopener"
-              ><code>docs/ARCHITECTURE.md</code> &mdash; High-Level Backend-Overview</a
-            >
-          </li>
-        </ul>
+      <section id="technik">
+        <h2>Technik</h2>
+        <p>
+          Ein Python-Server (FastAPI, WebSockets) rechnet die Runde 20-mal pro Sekunde und
+          entscheidet alles. Die Hauptversion ist in Godot gebaut und läuft als Web-Export, die
+          2D-Version ist reines JavaScript auf Canvas. Beide sprechen dasselbe Protokoll und können
+          im selben Raum spielen.
+        </p>
+        <p>
+          Betrieben wird das Ganze als ein Docker-Container. Quelltext, Tests und Anleitung zum
+          Selbsthosten liegen auf
+          <a href="https://github.com/rausch-tech/merge-commit-mayhem">GitHub</a>.
+        </p>
       </section>
     </main>
 
-    <footer class="footer">
-      <div class="footer-inner">
-        <div class="footer-brand">
-          <p>
-            <span class="brand-prompt">$</span>
-            merge-conflict-mayhem &mdash; built for tech-team lunch breaks
-          </p>
-          <div class="footer-rausch-line">
-            <span class="footer-rausch-prefix">powered by</span>
-            <a
-              class="footer-rausch"
-              href="https://rausch.se/"
-              target="_blank"
-              rel="noopener"
-              aria-label="RAUSCH technology"
-            >
-              <img
-                src="https://www.rausch.se/wp-content/uploads/RAUSCH-technology_Logo-white.svg"
-                alt="RAUSCH technology"
-              />
-            </a>
-          </div>
-        </div>
-        <p class="footer-links">
-          <a href="/">Home</a>
-          <span class="footer-sep">/</span>
-          <a href="/spielprinzip">Spielprinzip</a>
-          <span class="footer-sep">/</span>
-          <a
-            href="https://github.com/rausch-tech/merge-commit-mayhem"
-            target="_blank"
-            rel="noopener"
-            >GitHub</a
-          >
-          <span class="footer-sep">/</span>
-          <a href="/editor">Map-Editor</a>
-          <span class="footer-sep">/</span>
-          <a href="/play">Spielen</a>
-          <span class="footer-sep">/</span>
-          <a href="https://rausch.se/impressum" target="_blank" rel="noopener">Impressum</a>
-        </p>
-      </div>
+    <footer class="site-foot">
+      <p>
+        Ein Open-Source-Spiel der <a href="https://rausch.se/">RAUSCH Technology GmbH</a>, Würzburg.
+      </p>
+      <nav aria-label="Fußzeile">
+        <a href="/spielprinzip">Spielprinzip</a>
+        <a href="/editor">Map-Editor</a>
+        <a href="https://github.com/rausch-tech/merge-commit-mayhem">GitHub</a>
+        <a href="https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/ROADMAP.md"
+          >Roadmap</a
+        >
+        <a href="https://rausch.se/impressum">Impressum</a>
+      </nav>
     </footer>
+
+    <script type="module" src="/static/landing.js"></script>
   </body>
 </html>

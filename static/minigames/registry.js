@@ -1,4 +1,4 @@
-// Tier 3.1 — Mini-Game renderer registry.
+// Mini-Game renderer registry.
 //
 // Each mini-game id is mapped to a Renderer class. The MiniGameModal looks
 // up the class on mini_game_started and delegates lifecycle callbacks. New

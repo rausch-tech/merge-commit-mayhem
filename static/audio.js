@@ -20,7 +20,7 @@ let _muted = false;
     const m = localStorage.getItem(STORAGE_KEY_MUTED);
     if (m === "true") _muted = true;
   } catch {
-    /* localStorage unavailable — use defaults */
+    /* localStorage unavailable, use defaults */
   }
 })();
 
@@ -87,6 +87,66 @@ export function playClick() {
 }
 export function playTaskComplete() {
   play("taskComplete");
+}
+
+let _audioCtx = null;
+
+/** Short synthesised beeps: [[frequency Hz, start s, length s], ...]. */
+function beep(notes, type = "square", gain = 0.12) {
+  const level = effectiveVolume() * gain;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  // Browsers refuse sound before the first click or key press.
+  if (level <= 0 || !Ctx || navigator.userActivation?.hasBeenActive === false) return;
+  if (!_audioCtx) _audioCtx = new Ctx();
+  if (_audioCtx.state === "suspended") _audioCtx.resume().catch(() => {});
+  for (const [freq, start, length] of notes) {
+    const t = _audioCtx.currentTime + start;
+    const osc = _audioCtx.createOscillator();
+    const amp = _audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    amp.gain.setValueAtTime(level, t);
+    amp.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    osc.connect(amp).connect(_audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + length);
+  }
+}
+
+const CUES = {
+  meltdown: () =>
+    beep([
+      [440, 0, 0.28],
+      [330, 0.3, 0.28],
+      [440, 0.6, 0.28],
+      [330, 0.9, 0.35],
+    ]),
+  meltdownTick: () => beep([[880, 0, 0.08]]),
+  resolved: () =>
+    beep(
+      [
+        [523, 0, 0.14],
+        [659, 0.12, 0.14],
+        [784, 0.24, 0.3],
+      ],
+      "triangle",
+      0.3
+    ),
+  meeting: () =>
+    beep(
+      [
+        [660, 0, 0.2],
+        [660, 0.24, 0.2],
+        [880, 0.48, 0.4],
+      ],
+      "triangle",
+      0.3
+    ),
+  chat: () => beep([[1040, 0, 0.06]], "sine", 0.25),
+};
+
+export function playCue(name) {
+  CUES[name]?.();
 }
 
 export function wireGlobalClickSound() {

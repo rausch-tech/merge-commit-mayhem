@@ -1,4 +1,4 @@
-/* MCM Map-Editor — standalone styles, do not share with the game UI. */
+/* MCM Map-Editor - standalone styles, do not share with the game UI. */
 
 * {
   box-sizing: border-box;
@@ -87,9 +87,21 @@ body {
   transition: opacity 0.4s ease;
 }
 
+/* Refused saves need room and time: a strip below the top bar, until clicked. */
 #status-flash.error {
-  background: #7a2820;
-  color: #f8d7da;
+  position: fixed;
+  top: 96px;
+  left: 50%;
+  z-index: 60;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 12px 18px;
+  background: #a02820;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.4;
+  text-transform: none;
+  transform: translateX(-50%);
+  cursor: pointer;
 }
 
 #status-flash.fading {
@@ -497,7 +509,7 @@ h3 {
 
 .kind-tile-swatch--thumb {
   /* sobald ein Mesh-Thumbnail geladen ist, wird der Color-Fill zur dezenten
-     Background-Card hinter dem Mesh — Designer sieht trotzdem die
+     Background-Card hinter dem Mesh - Designer sieht trotzdem die
      Kategorie-Farbe am Rand, das Thumbnail dominiert. */
   background-color: rgba(20, 26, 34, 0.55) !important;
 }

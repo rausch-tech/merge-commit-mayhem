@@ -1,3 +1,7 @@
+// Latest events, newest at the bottom. Rebuilt only when the sequence number moves.
+
+const SHOWN = 4;
+
 export class EventFeed {
   constructor(rootEl) {
     this.root = rootEl;
@@ -10,53 +14,31 @@ export class EventFeed {
     const list = events || [];
 
     if (list.length === 0) {
-      // Render the empty state once, or whenever seq has been reset
-      // (reset_for_new_round() drops events and restarts seq at 1).
       if (this.lastSeq !== 0 || !this.renderedEmpty) {
-        this._renderEmpty();
+        this._show([{ severity: "empty", message: "Noch nichts passiert." }]);
         this.renderedEmpty = true;
         this.lastSeq = 0;
       }
       return;
     }
 
-    // Events arrive oldest -> newest, so the last entry has the max seq.
+    // Events arrive oldest -> newest. A smaller seq than last time means a new
+    // round has started counting from 1 again.
     const maxSeq = list[list.length - 1].seq;
-    if (maxSeq <= this.lastSeq) return;
-
-    this._renderList(list);
+    if (maxSeq === this.lastSeq) return;
+    this._show(list.slice(-SHOWN));
     this.lastSeq = maxSeq;
     this.renderedEmpty = false;
-    this.root.scrollTop = this.root.scrollHeight;
   }
 
-  _renderEmpty() {
-    this.root.innerHTML = "";
-    const heading = document.createElement("h3");
-    heading.textContent = "Eventfeed";
-    this.root.appendChild(heading);
-
+  _show(rows) {
     const ul = document.createElement("ul");
-    const empty = document.createElement("li");
-    empty.className = "event-empty";
-    empty.textContent = "Noch nichts passiert.";
-    ul.appendChild(empty);
-    this.root.appendChild(ul);
-  }
-
-  _renderList(list) {
-    this.root.innerHTML = "";
-    const heading = document.createElement("h3");
-    heading.textContent = "Eventfeed";
-    this.root.appendChild(heading);
-
-    const ul = document.createElement("ul");
-    for (const e of list) {
+    for (const e of rows) {
       const li = document.createElement("li");
-      li.className = `event-row event-row-${e.severity}`;
+      li.className = e.severity === "empty" ? "event-empty" : `event-row event-row-${e.severity}`;
       li.textContent = e.message;
       ul.appendChild(li);
     }
-    this.root.appendChild(ul);
+    this.root.replaceChildren(ul);
   }
 }

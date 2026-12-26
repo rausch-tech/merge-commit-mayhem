@@ -6,10 +6,10 @@
 //    to OPEN the modal and have it stay open until the mini-game is solved
 //    or explicitly cancelled via the modal's Cancel button.
 //
-// Both bugs live in static/input.js — these tests pin the fix without
+// Both bugs live in static/input.js - these tests pin the fix without
 // spinning up a real Renderer/WS layer.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   attachInput,
   attachRepairInteraction,
@@ -148,10 +148,40 @@ describe("input bugfixes", () => {
     renderer.localPlayerInRange = "calm_legacy_service";
     attachTaskInteraction(ws, renderer, () => false);
 
+    vi.useFakeTimers();
     dispatchKey("keydown", "KeyE");
     dispatchKey("keyup", "KeyE");
+    vi.advanceTimersByTime(500);
+    vi.useRealTimers();
 
     expect(ws.sent.map((m) => m.type)).toEqual(["task_hold_start", "task_hold_stop"]);
+  });
+
+  it("a tap that ends before the mini-game opens does not cancel it", () => {
+    vi.useFakeTimers();
+    const ws = fakeWs();
+    const renderer = fakeRenderer();
+    renderer.localPlayerInRange = "fix_unit_tests";
+    let modalOpen = false;
+    attachTaskInteraction(ws, renderer, () => modalOpen);
+
+    dispatchKey("keydown", "KeyE");
+    dispatchKey("keyup", "KeyE");
+    modalOpen = true; // mini_game_started arrives one round trip later
+    vi.advanceTimersByTime(500);
+    vi.useRealTimers();
+
+    expect(ws.sent.map((m) => m.type)).toEqual(["task_hold_start"]);
+  });
+
+  it("releases movement when a text field takes focus mid-walk", () => {
+    const ws = fakeWs();
+    attachInput(ws);
+    nameInput.blur();
+    dispatchKey("keydown", "KeyW");
+    nameInput.focus();
+    nameInput.dispatchEvent(new Event("focusin", { bubbles: true }));
+    expect(ws.sent.at(-1).payload.up).toBe(false);
   });
 
   it("a second E-press after a mini-game opens can still target a fresh task", () => {

@@ -1,4 +1,4 @@
-// MCM Map-Editor — 3D Preview Pane.
+// MCM Map-Editor - 3D Preview Pane.
 //
 // Renders the same map JSON the 2D editor edits as a Three.js scene, so
 // designers see roughly what the map will look like in the Godot client.
@@ -34,7 +34,7 @@ const PLAYER_RADIUS = 0.35;
 
 // Mirrors app/game/game_map.py WALL_THICKNESS for the auto-derived walls
 // (server-pixels). Used by computeWallsLocal which is a verbatim copy of
-// render.js:computeWallsClient — duplicated here to keep this module
+// render.js:computeWallsClient - duplicated here to keep this module
 // self-contained without exporting from render.js.
 const WALL_THICKNESS_SERVER_PX = 8;
 
@@ -51,7 +51,7 @@ function godotAssetToBrowserUrl(godotAsset) {
 }
 
 // Approximate height (Godot units) per kind for the fallback box. Decor
-// stays low; furniture is desk-height; racks tall. Picked by eye —
+// stays low; furniture is desk-height; racks tall. Picked by eye -
 // designers care about silhouette, not exact dimensions.
 //
 // 3D-only metadata; lives here because kinds.json is a 2D-flavour schema.
@@ -201,7 +201,7 @@ export class MapPreview3D {
     this._addLights();
 
     // Group that holds everything map-derived. Cleared and rebuilt on each
-    // applyMap() — simpler than diffing and fast enough at <500 nodes.
+    // applyMap() - simpler than diffing and fast enough at <500 nodes.
     this.mapGroup = new THREE.Group();
     this.scene.add(this.mapGroup);
 
@@ -214,7 +214,7 @@ export class MapPreview3D {
     this.floorMaterials = this._makeFloorMaterials();
     this.doorFrameMaterials = this._makeDoorFrameMaterials();
 
-    // Epoch counter — async GLTF loads check it on resolution so a stale
+    // Epoch counter - async GLTF loads check it on resolution so a stale
     // load from a previous applyMap() can't pollute the new mapGroup with
     // ghost objects from an earlier map state.
     this._epoch = 0;
@@ -263,7 +263,7 @@ export class MapPreview3D {
     this.renderer.render(this.scene, this.camera);
   }
 
-  // Replace the entire map group. Cheap rebuild — for <500 nodes it stays
+  // Replace the entire map group. Cheap rebuild - for <500 nodes it stays
   // well below 16ms even in dev tools, and incremental diff is not worth
   // the complexity at this scale.
   applyMap(map) {
@@ -394,7 +394,7 @@ export class MapPreview3D {
           this._positionObject(root, obj);
           this.mapGroup.add(root);
         },
-        // GLTF load failed — fall back to a coloured box so the slot at
+        // GLTF load failed - fall back to a coloured box so the slot at
         // least has something visible. Logged so it's debuggable.
         (err) => {
           // eslint-disable-next-line no-console
@@ -415,7 +415,7 @@ export class MapPreview3D {
       ((obj.rotation === 90 || obj.rotation === 270 ? obj.width : obj.height) || 0) * WORLD_SCALE;
     const h = KIND_FALLBACK_HEIGHT[obj.kind] ?? 0.4;
     if (w <= 0 || d <= 0) return "skipped";
-    // Tint comes from the kinds.json browser_2d.fill — keeps the 3D box
+    // Tint comes from the kinds.json browser_2d.fill - keeps the 3D box
     // colour-coded the same as the 2D editor library tile. Falls back to
     // neutral steel-blue when the kind isn't in the registry yet.
     const fillHex = kindBrowser2d(obj.kind)?.fill;
@@ -467,7 +467,7 @@ export class MapPreview3D {
     }
     return this.gltfCache.get(url).then((proto) => {
       // Mark the clone so _disposeChildren skips disposing its geometry/
-      // material — those are SHARED with the cached prototype, and disposing
+      // material - those are SHARED with the cached prototype, and disposing
       // them once would empty the cache for every subsequent clone.
       const clone = proto.clone(true);
       clone.userData.fromGltf = true;
@@ -529,7 +529,7 @@ export class MapPreview3D {
   }
 
   _disposeChildren(group) {
-    // Set of materials we share across many meshes — these must NEVER be
+    // Set of materials we share across many meshes - these must NEVER be
     // disposed in the per-rebuild cleanup, otherwise the next applyMap()
     // would render with disposed-out textures.
     const shared = new Set([this.wallMaterial, ...Object.values(this.floorMaterials)]);
@@ -540,7 +540,7 @@ export class MapPreview3D {
       group.remove(child);
       // GLTF clones SHARE geometry/material with the cached prototype. Disposing
       // them would invalidate the cache so subsequent clones render as empty
-      // — the bug that made all furniture vanish on the second applyMap().
+      // - the bug that made all furniture vanish on the second applyMap().
       const isShared = child.userData?.fromGltf === true;
       if (isShared) continue;
       child.traverse?.((node) => {
@@ -599,7 +599,7 @@ export class MapPreview3D {
     const { canvas, ctx, size } = this._floorCanvas();
     ctx.fillStyle = "#a78d6a";
     ctx.fillRect(0, 0, size, size);
-    // Carpet weave — many small flecks slightly warm, slightly cool
+    // Carpet weave - many small flecks slightly warm, slightly cool
     for (let i = 0; i < 2400; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
@@ -658,7 +658,7 @@ export class MapPreview3D {
     const { canvas, ctx, size } = this._floorCanvas();
     ctx.fillStyle = "#5e7548";
     ctx.fillRect(0, 0, size, size);
-    // Old, "stained" carpet — uneven flecks, a few darker patches
+    // Old, "stained" carpet - uneven flecks, a few darker patches
     for (let i = 0; i < 2000; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
@@ -763,7 +763,7 @@ export class MapPreview3D {
     return null;
   }
 
-  // Procedural drywall material — subtle off-white with low-frequency speckle
+  // Procedural drywall material - subtle off-white with low-frequency speckle
   // and faint horizontal banding for "office wall" feel without shipping an
   // image asset. Tiled via per-wall UV scaling in _buildWalls.
   _makeWallMaterial() {

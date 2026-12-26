@@ -1,75 +1,79 @@
 import { applySprite } from "./sprites.js";
 
+const COFFEE_LOW = 15; // below this the server applies the speed penalty
+
 /**
- * HUD bindings for the four live stats (release, pipeline, coffee, timer)
- * plus the player's private role pill. All elements are looked up once;
- * handlers only touch the value span (or the entire pill for the role).
+ * HUD bindings: release, pipeline, incidents, team coffee, own coffee, timer
+ * and the player's private role.
  */
 export class Hud {
   constructor() {
-    this.release = document.querySelector("#hud-release .hud-value");
-    this.pipeline = document.querySelector("#hud-pipeline .hud-value");
-    this.coffee = document.querySelector("#hud-coffee .hud-value");
-    this.incidents = document.querySelector("#hud-incidents .hud-value");
+    const meter = (id) => {
+      const root = document.getElementById(id);
+      return {
+        root,
+        value: root?.querySelector(".hud-value"),
+        bar: root?.querySelector(".hud-bar i"),
+      };
+    };
+    this.release = meter("hud-release");
+    this.pipeline = meter("hud-pipeline");
+    this.coffee = meter("hud-coffee");
+    this.incidents = meter("hud-incidents");
+    this.myCoffee = meter("hud-my-coffee");
     this.timer = document.querySelector("#hud-timer .hud-value");
+    this.timerRoot = document.getElementById("hud-timer");
     this.roleEl = document.getElementById("hud-role");
-    // Tier 3.5: own coffee energy pill (per-player).
-    this.myCoffeePill = document.getElementById("hud-my-coffee");
-    this.myCoffee = document.querySelector("#hud-my-coffee .hud-value");
+  }
+
+  _set(meter, percent) {
+    if (typeof percent !== "number" || !meter.value) return;
+    meter.value.textContent = `${Math.round(percent)}%`;
+    if (meter.bar) meter.bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
   }
 
   setStats({ releaseProgress, pipelineStability, coffeeLevel, incidents }) {
-    if (typeof releaseProgress === "number") {
-      this.release.textContent = `${releaseProgress}%`;
-    }
-    if (typeof pipelineStability === "number") {
-      this.pipeline.textContent = `${pipelineStability}%`;
-    }
-    if (typeof coffeeLevel === "number") {
-      this.coffee.textContent = `${coffeeLevel}%`;
-    }
-    if (typeof incidents === "number") {
-      this.incidents.textContent = `${incidents}%`;
-    }
+    this._set(this.release, releaseProgress);
+    this._set(this.pipeline, pipelineStability);
+    this._set(this.coffee, coffeeLevel);
+    this._set(this.incidents, incidents);
+    this.pipeline.root?.classList.toggle("hud-critical", pipelineStability <= 25);
+    this.incidents.root?.classList.toggle("hud-critical", incidents >= 75);
   }
 
   setTimer(seconds) {
-    const m = Math.max(0, Math.floor(seconds / 60));
-    const s = Math.max(0, Math.floor(seconds % 60));
-    this.timer.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    const total = Math.max(0, Math.floor(seconds || 0));
+    const m = String(Math.floor(total / 60)).padStart(2, "0");
+    const s = String(total % 60).padStart(2, "0");
+    this.timer.textContent = `${m}:${s}`;
+    this.timerRoot?.classList.toggle("hud-critical", total <= 60);
   }
 
-  setRole(roleOrTitle, team) {
-    // roleOrTitle is now the display title (e.g. "DevOps Engineer") since
-    // Tier 3.5; for unknown values we still print whatever we got.
-    const label = roleOrTitle || "—";
-    this.roleEl.classList.add("with-badge");
-    this.roleEl.innerHTML = "";
+  /** `title` is the display name, `roleId` picks the badge. */
+  setRole(title, team, roleId = title) {
     const badge = document.createElement("span");
     badge.className = "role-badge";
-    // Sprite mapping is keyed by canonical role id; fall back gracefully
-    // when only the title is available.
-    if (roleOrTitle) applySprite(badge, `role_${roleOrTitle.toLowerCase().replace(/\s+/g, "_")}`);
+    if (roleId) applySprite(badge, `role_${roleId}`);
     const text = document.createElement("span");
-    text.textContent = `Rolle: ${label}`;
-    this.roleEl.appendChild(badge);
-    this.roleEl.appendChild(text);
-    if (team === "chaos_agents") {
-      this.roleEl.style.background = "#4a1e1e";
-    } else {
-      this.roleEl.style.background = "";
-    }
+    text.className = "hud-role-text";
+    const name = document.createElement("strong");
+    name.textContent = title || "Keine Rolle";
+    const side = document.createElement("small");
+    side.textContent = team === "chaos_agents" ? "Chaos-Agent" : "Release-Team";
+    text.append(name, side);
+    this.roleEl.replaceChildren(badge, text);
+    this.roleEl.classList.toggle("team-chaos", team === "chaos_agents");
   }
 
-  /** Tier 3.5: the player's own coffee_energy (0..max). Pill turns red and
-   * pulses below 15 — that's where the speed penalty kicks in. */
+  /** The player's own coffee energy (0..max). */
   setMyCoffee(energy, max) {
-    if (!this.myCoffee || !this.myCoffeePill) return;
+    const { root, value, bar } = this.myCoffee;
+    if (!root || !value) return;
     const e = Math.max(0, Math.round(Number(energy) || 0));
-    this.myCoffee.textContent = `${e}`;
-    this.myCoffeePill.classList.toggle("coffee-low", e < 15);
-    if (max && Number(max) > 0) {
-      this.myCoffeePill.title = `Eigene Kaffee-Energy (${e}/${Math.round(max)})`;
-    }
+    const cap = Number(max) > 0 ? Number(max) : 100;
+    value.textContent = String(e);
+    if (bar) bar.style.width = `${Math.min(100, (e / cap) * 100)}%`;
+    root.classList.toggle("coffee-low", e < COFFEE_LOW);
+    root.title = `Dein Kaffee: ${e} von ${Math.round(cap)}`;
   }
 }

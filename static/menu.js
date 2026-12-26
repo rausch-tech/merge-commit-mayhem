@@ -1,4 +1,4 @@
-// Tier 1.9 — In-Game-Menu (ESC-overlay).
+// In-game menu (ESC-overlay).
 //
 // Surfaces from anywhere via the ESC key. Hosts a slim role/task recap, the
 // audio controls (relocated from the top bar), and the lifecycle actions
@@ -8,23 +8,10 @@
 // All side effects flow through callbacks injected by main.js so this module
 // stays free of WS / state imports.
 
-const ROLE_LABELS = {
-  release_engineer: "Release Engineer",
-  qa_lead: "QA Lead",
-  scrum_master: "Scrum Master",
-  vibe_coder: "Vibe Coder",
-  rogue_consultant: "Rogue Consultant",
-};
-
-function _humanRole(roleId) {
-  if (!roleId) return "—";
-  return ROLE_LABELS[roleId] || roleId;
-}
-
 function _humanTeam(team) {
   if (team === "release_team") return "Release-Team";
   if (team === "chaos_agents") return "Chaos-Agenten";
-  return "—";
+  return "";
 }
 
 export class InGameMenu {
@@ -33,6 +20,7 @@ export class InGameMenu {
     this.card = rootEl.querySelector("#in-game-menu-card");
     this.recap = rootEl.querySelector("#menu-recap");
     this.roleLine = rootEl.querySelector("#menu-role-line");
+    this.matesEl = rootEl.querySelector("#menu-mates");
     this.taskList = rootEl.querySelector("#menu-task-list");
     this.audioSlot = rootEl.querySelector("#menu-audio-slot");
     this.leaveBtn = rootEl.querySelector("#menu-leave-btn");
@@ -43,7 +31,7 @@ export class InGameMenu {
     this._open = false;
 
     // Permanently relocate the audio controls into the menu card. The
-    // top-bar wrapper stays in the DOM but now lives under the menu — its
+    // top-bar wrapper stays in the DOM but now lives under the menu; its
     // `position: fixed` is overridden in CSS while inside the slot.
     if (this.audioControls && this.audioSlot) {
       this.audioSlot.appendChild(this.audioControls);
@@ -61,9 +49,9 @@ export class InGameMenu {
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      // Don't fight other modals (meeting, endscreen) — let them own ESC if
+      // Don't fight other modals (meeting, endscreen), let them own ESC if
       // they're up. Heuristic: skip when any other modal is visible.
-      const blockers = ["meeting-overlay", "endscreen"];
+      const blockers = ["meeting-overlay", "endscreen", "role-intro", "mini-game-modal"];
       for (const id of blockers) {
         const el = document.getElementById(id);
         if (el && !el.classList.contains("hidden")) return;
@@ -97,18 +85,20 @@ export class InGameMenu {
   }
 
   /** Refresh visibility + content based on current state. */
-  update({ inRoom, isHost, phase, ownRole, tasks }) {
+  update({ inRoom, isHost, phase, ownRole, matesLine, tasks }) {
     // Leave button shows whenever the player is in a room.
     this.leaveBtn.classList.toggle("hidden", !inRoom);
     // Abort only during a live round, host only.
-    const canAbort = isHost && (phase === "playing" || phase === "meeting");
+    const canAbort = isHost && ["playing", "meeting", "verdict"].includes(phase);
     this.abortBtn.classList.toggle("hidden", !canAbort);
 
     // Recap: only during/after the round, when the player has been told
     // their role.
     if (ownRole && ownRole.role) {
       this.recap.classList.remove("hidden");
-      this.roleLine.textContent = `${_humanRole(ownRole.role)} — ${_humanTeam(ownRole.team)}`;
+      this.roleLine.textContent = `${ownRole.title || ownRole.role}, ${_humanTeam(ownRole.team)}`;
+      this.matesEl.textContent = matesLine || "";
+      this.matesEl.classList.toggle("hidden", !matesLine);
       this._renderTasks(tasks || []);
     } else {
       this.recap.classList.add("hidden");
@@ -116,7 +106,10 @@ export class InGameMenu {
   }
 
   _renderTasks(tasks) {
-    this.taskList.innerHTML = "";
+    const signature = tasks.map((t) => `${t.id}:${t.status}`).join("|");
+    if (signature === this._taskSignature) return;
+    this._taskSignature = signature;
+    this.taskList.replaceChildren();
     if (tasks.length === 0) {
       const li = document.createElement("li");
       li.className = "menu-task-row";
@@ -132,11 +125,7 @@ export class InGameMenu {
       const status = document.createElement("span");
       status.className = "menu-task-status";
       status.textContent =
-        t.status === "cooldown"
-          ? "fertig"
-          : t.status === "in_progress"
-            ? `${Math.round((t.progress || 0) * 100)}%`
-            : "offen";
+        t.status === "cooldown" ? "fertig" : t.status === "in_progress" ? "läuft" : "offen";
       li.appendChild(name);
       li.appendChild(status);
       this.taskList.appendChild(li);

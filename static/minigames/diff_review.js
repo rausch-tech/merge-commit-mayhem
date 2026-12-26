@@ -1,11 +1,11 @@
-// Tier 3.7 — DiffReview renderer (review_pr task).
+// DiffReview renderer (review_pr task).
 //
 // View shape (server public_view):
 //   { lines: [{id, text, marked}], totalBugs, markedBugs }
 //
 // Spieler markiert die zwei Bug-Zeilen. Klick auf eine harmlose Zeile
 // loest serverseitigen Soft-Reset aus, der via onUpdate ankommt.
-// ``kind`` (bug vs. benign) wird absichtlich NICHT geliefert — der
+// ``kind`` (bug vs. benign) wird absichtlich NICHT geliefert, der
 // Client darf die Lösung nicht kennen.
 
 export class DiffReviewRenderer {
@@ -17,11 +17,11 @@ export class DiffReviewRenderer {
   }
 
   onStart(view) {
-    this.root.innerHTML = "";
+    this.root.replaceChildren();
     this.root.classList.add("mini-game-diff-root");
     const desc = document.createElement("p");
     desc.className = "mini-game-progress";
-    desc.textContent = "Finde die zwei kritischen Code-Zeilen im PR. Falscher Klick setzt zurueck.";
+    desc.textContent = "Finde die zwei kritischen Code-Zeilen im PR. Falscher Klick setzt zurück.";
     this.progressEl = document.createElement("p");
     this.progressEl.className = "mini-game-progress";
     this.listEl = document.createElement("ol");
@@ -35,7 +35,7 @@ export class DiffReviewRenderer {
   onUpdate(view) {
     if (!this.listEl) return;
     this.progressEl.textContent = `${view.markedBugs} / ${view.totalBugs} Bugs markiert`;
-    this.listEl.innerHTML = "";
+    this.listEl.replaceChildren();
     for (const line of view.lines) {
       const li = document.createElement("li");
       li.className = "mini-game-diff-line" + (line.marked ? " marked" : "");

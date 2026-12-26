@@ -1,9 +1,9 @@
-// Tier 3.6 — SprintTrim renderer.
+// SprintTrim renderer.
 //
 // View shape (server public_view):
 //   { tickets: [{id, title, points, priority, removed}], budget, remainingPoints }
 // Spieler tippt Tickets, um sie aus dem Sprint zu nehmen. Priority-Tickets
-// (rot markiert) duerfen NICHT entfernt werden — Tap ist Soft-Reset.
+// (rot markiert) dürfen NICHT entfernt werden, Tap ist Soft-Reset.
 
 export class SprintTrimRenderer {
   constructor(containerEl, sendInput) {
@@ -14,7 +14,7 @@ export class SprintTrimRenderer {
   }
 
   onStart(view) {
-    this.root.innerHTML = "";
+    this.root.replaceChildren();
     this.root.classList.add("mini-game-sprint-root");
     const desc = document.createElement("p");
     desc.className = "mini-game-progress";
@@ -35,7 +35,7 @@ export class SprintTrimRenderer {
     const overBudget = view.remainingPoints > view.budget;
     this.progressEl.textContent = `Restpunkte: ${view.remainingPoints} / Sprint-Budget ${view.budget}`;
     this.progressEl.classList.toggle("status-success", !overBudget);
-    this.listEl.innerHTML = "";
+    this.listEl.replaceChildren();
     for (const t of view.tickets) {
       const li = document.createElement("li");
       li.className = "mini-game-sprint-ticket";

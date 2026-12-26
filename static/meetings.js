@@ -1,11 +1,13 @@
+import { applySprite, characterIndexFor } from "./sprites.js";
+
+const SKIP_TEXT = "Niemanden rauswerfen";
+
 /**
- * Meeting overlay: shown while the room is in MEETING phase.
- * Lets the local player cast a vote OR skip exactly once.
+ * Meeting overlay: shown while the room is in MEETING phase. Lets the local
+ * player cast a vote or skip.
  *
- * Inputs to update():
- *   payload.meeting = { title, callerId, remainingSeconds, votesCount: {targetId: count}, alreadyVoted: [playerId] }
- *   payload.players = [{id, name, color, isAlive, ...}]
- *   ownPlayerId = the local player's id
+ * update() takes the `meeting` payload plus the roster (all participants with
+ * their publicly known isAlive), never the vision filtered player list.
  */
 export class MeetingOverlay {
   constructor(rootEl, wsClient) {
@@ -16,37 +18,35 @@ export class MeetingOverlay {
     this.voteListEl = rootEl.querySelector("#meeting-vote-list");
     this.skipBtn = rootEl.querySelector("#meeting-skip-btn");
     this.statusEl = rootEl.querySelector("#meeting-status");
-    // Tier 3.6: meeting context block (reporter, body, recent events).
     this.contextBlock = rootEl.querySelector("#meeting-context");
     this.contextReporter = rootEl.querySelector("#meeting-context-reporter");
     this.contextBody = rootEl.querySelector("#meeting-context-body");
     this.contextEventList = rootEl.querySelector("#meeting-context-event-list");
 
-    // Stable per-player row state. We rebuild only when the alive-player set
-    // actually changes — every other update just patches text + disabled in
-    // place. Wiping the DOM each tick (server runs at 20 Hz) was racing the
-    // ~100-300 ms touch click dispatch and silently swallowing votes on phones.
-    this._rows = new Map(); // playerId -> { btn }
+    // Stable per-player row state. We rebuild only when the roster actually
+    // changes; every other update patches text + disabled in place. Wiping the
+    // DOM each tick (server runs at 20 Hz) was racing the ~100-300 ms touch
+    // click dispatch and silently swallowing votes on phones.
+    this._rows = new Map(); // playerId -> { btn, voted }
     this._signature = null;
+    this._eventSignature = null;
+    this._locked = false;
 
     this.skipBtn.addEventListener("click", () => {
-      if (this._localHasVoted) return;
+      if (this._locked) return;
       this.ws.send("skip_vote", {});
     });
   }
 
   hide() {
     this.root.classList.add("hidden");
-    this._localHasVoted = false;
+    this._locked = false;
     this._signature = null;
+    this._eventSignature = null;
   }
 
-  /**
-   * Update the meeting view. Called every game_state during MEETING phase.
-   *
-   * If `meeting` is null (phase != MEETING), the overlay hides itself.
-   */
-  update({ meeting, players, ownPlayerId }) {
+  /** Called on every game_state. A null `meeting` hides the overlay. */
+  update({ meeting, players, ownPlayerId, mates = [] }) {
     if (!meeting) {
       this.hide();
       return;
@@ -56,99 +56,119 @@ export class MeetingOverlay {
     this.titleEl.textContent = meeting.title || "Emergency Meeting";
     const sec = Math.max(0, Math.floor(meeting.remainingSeconds || 0));
     this.countdownEl.textContent = `${sec} s`;
+    this.countdownEl.classList.toggle("urgent", sec <= 10);
+    this._renderContext(meeting.context);
 
-    // Tier 3.6: render context block (reporter / body / recent events).
-    const ctx = meeting.context;
-    if (ctx && this.contextBlock) {
-      this.contextBlock.classList.remove("hidden");
-      const reporter = ctx.reporterName || "?";
-      this.contextReporter.textContent = `Gemeldet von: ${reporter}`;
-      if (ctx.body && this.contextBody) {
-        this.contextBody.textContent = `Body von ${ctx.body.victimName} im ${ctx.body.room}`;
-        this.contextBody.classList.remove("hidden");
-      } else {
-        this.contextBody?.classList.add("hidden");
-      }
-      // Recent events list — re-render every meeting (small, infrequent).
-      if (this.contextEventList) {
-        this.contextEventList.innerHTML = "";
-        for (const e of (ctx.recentEvents || []).slice(-6)) {
-          const li = document.createElement("li");
-          li.textContent = e.message;
-          this.contextEventList.appendChild(li);
-        }
-      }
-    } else if (this.contextBlock) {
-      this.contextBlock.classList.add("hidden");
-    }
-
+    const everyone = players || [];
+    const alive = everyone.filter((p) => p.isAlive !== false);
+    const me = everyone.find((p) => p.id === ownPlayerId);
     const alreadyVoted = new Set(meeting.alreadyVoted || []);
-    this._localHasVoted = alreadyVoted.has(ownPlayerId);
+    const localHasVoted = alreadyVoted.has(ownPlayerId);
+    const isGhost = !!me && me.isAlive === false;
+    this._locked = localHasVoted || isGhost;
 
-    const alive = (players || []).filter((p) => p.isAlive !== false);
-
-    // Rebuild only when the alive set changes (new meeting, eliminated player
-    // etc.). During a single meeting this is stable.
-    const signature = alive.map((p) => `${p.id}:${p.name}:${p.color}`).join("|");
+    const signature = everyone
+      .map((p) => `${p.id}:${p.name}:${p.color}:${p.isAlive !== false}:${mates.includes(p.id)}`)
+      .join("|");
     if (signature !== this._signature) {
-      this._buildRows(alive);
+      this._buildRows(everyone, ownPlayerId, mates);
       this._signature = signature;
     }
 
-    // Patch each row's vote count + disabled flag in place.
+    const votes = meeting.votesCount || {};
     for (const p of alive) {
       const entry = this._rows.get(p.id);
       if (!entry) continue;
-      const count = (meeting.votesCount || {})[p.id] || 0;
-      const wantedText = count > 0 ? `Vote (${count})` : "Vote";
+      const count = votes[p.id] || 0;
+      const wantedText = count > 0 ? `Rauswerfen (${count})` : "Rauswerfen";
       if (entry.btn.textContent !== wantedText) entry.btn.textContent = wantedText;
-      if (entry.btn.disabled !== this._localHasVoted) entry.btn.disabled = this._localHasVoted;
+      if (entry.btn.disabled !== this._locked) entry.btn.disabled = this._locked;
+      entry.voted.classList.toggle("hidden", !alreadyVoted.has(p.id));
     }
 
-    // Skip count + skip button state.
-    const skipCount = (meeting.votesCount || {})[""] || 0;
-    const skipText =
-      skipCount > 0 ? `Skip — niemand entfernen (${skipCount})` : "Skip — niemand entfernen";
+    const skipCount = votes[""] || 0;
+    const skipText = skipCount > 0 ? `${SKIP_TEXT} (${skipCount})` : SKIP_TEXT;
     if (this.skipBtn.textContent !== skipText) this.skipBtn.textContent = skipText;
-    if (this.skipBtn.disabled !== this._localHasVoted) {
-      this.skipBtn.disabled = this._localHasVoted;
-    }
+    if (this.skipBtn.disabled !== this._locked) this.skipBtn.disabled = this._locked;
 
-    // Status line — how many of the alive have voted.
-    const totalAlive = alive.length;
-    const votesCast = (meeting.alreadyVoted || []).length;
-    const statusText = this._localHasVoted
-      ? `Du hast abgestimmt. ${votesCast}/${totalAlive} fertig.`
-      : `${votesCast}/${totalAlive} haben abgestimmt.`;
+    const progress = `${alreadyVoted.size} von ${alive.length} haben abgestimmt.`;
+    const statusText = isGhost
+      ? `Geister stimmen nicht ab. ${progress}`
+      : localHasVoted
+        ? `Deine Stimme zählt. ${progress}`
+        : progress;
     if (this.statusEl.textContent !== statusText) this.statusEl.textContent = statusText;
   }
 
-  _buildRows(alive) {
-    this.voteListEl.innerHTML = "";
-    this._rows = new Map();
-    for (const p of alive) {
-      const li = document.createElement("li");
-      li.className = "meeting-vote-row";
-      const dot = document.createElement("span");
-      dot.className = "color-dot";
-      dot.style.background = p.color;
-      const name = document.createElement("span");
-      name.className = "meeting-vote-name";
-      name.textContent = p.name;
-      const voteBtn = document.createElement("button");
-      voteBtn.type = "button";
-      voteBtn.className = "meeting-vote-btn";
-      voteBtn.textContent = "Vote";
-      voteBtn.addEventListener("click", () => {
-        if (this._localHasVoted) return;
-        this.ws.send("cast_vote", { targetPlayerId: p.id });
-      });
-      li.appendChild(dot);
-      li.appendChild(name);
-      li.appendChild(voteBtn);
-      this.voteListEl.appendChild(li);
-      this._rows.set(p.id, { btn: voteBtn });
+  _renderContext(ctx) {
+    if (!this.contextBlock) return;
+    this.contextBlock.classList.toggle("hidden", !ctx);
+    if (!ctx) return;
+    this.contextReporter.textContent = `Gemeldet von ${ctx.reporterName || "?"}`;
+    if (ctx.body) {
+      this.contextBody.textContent = `${ctx.body.victimName} lag hier: ${ctx.body.room}`;
     }
+    this.contextBody.classList.toggle("hidden", !ctx.body);
+    const events = (ctx.recentEvents || []).slice(-6);
+    const signature = events.map((e) => e.seq).join(",");
+    if (signature === this._eventSignature) return;
+    this._eventSignature = signature;
+    this.contextEventList.replaceChildren(
+      ...events.map((e) => {
+        const li = document.createElement("li");
+        li.textContent = e.message;
+        return li;
+      })
+    );
+  }
+
+  _buildRows(everyone, ownPlayerId, mates) {
+    this._rows = new Map();
+    // The dead stay listed at the end: who is missing is part of the debate.
+    const sorted = [...everyone].sort((a, b) => (a.isAlive === false) - (b.isAlive === false));
+    this.voteListEl.replaceChildren(
+      ...sorted.map((p) => this._row(p, ownPlayerId, mates.includes(p.id)))
+    );
+  }
+
+  _row(p, ownPlayerId, isMate) {
+    const dead = p.isAlive === false;
+    const li = document.createElement("li");
+    li.className = dead ? "meeting-dead-row" : "meeting-vote-row";
+    li.style.setProperty("--player", p.color);
+    const face = document.createElement("span");
+    face.className = "portrait";
+    applySprite(face, `character_${characterIndexFor(p.color)}`);
+    const name = document.createElement("span");
+    name.className = "meeting-vote-name";
+    name.textContent = p.id === ownPlayerId ? `${p.name} (du)` : p.name;
+    if (isMate) {
+      const tag = document.createElement("span");
+      tag.className = "meeting-mate-tag";
+      tag.textContent = "Chaos, wie du";
+      name.append(" ", tag);
+    }
+    li.append(face, name);
+    if (dead) {
+      const gone = document.createElement("span");
+      gone.className = "meeting-dead-tag";
+      gone.textContent = "raus";
+      li.appendChild(gone);
+      return li;
+    }
+    const voted = document.createElement("span");
+    voted.className = "meeting-voted hidden";
+    voted.textContent = "hat gewählt";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "meeting-vote-btn";
+    btn.addEventListener("click", () => {
+      if (this._locked) return;
+      this.ws.send("cast_vote", { targetPlayerId: p.id });
+    });
+    li.append(voted, btn);
+    this._rows.set(p.id, { btn, voted });
+    return li;
   }
 }
 
@@ -159,37 +179,28 @@ export class VotingResultToast {
     this._timeoutId = null;
   }
 
-  show(payload, players) {
+  show(payload) {
     let text;
     if (payload.removedPlayerId) {
-      const teamLabel = payload.wasChaosAgent ? "Chaos-Agent" : "kein Chaos-Agent";
-      text = `${payload.removedPlayerName || "Spieler"} wurde entfernt — war ${teamLabel}.`;
-    } else if (payload.skipped) {
-      text = "Skip gewonnen — niemand wurde entfernt.";
+      const verdict = payload.wasChaosAgent ? "ein Chaos-Agent" : "kein Chaos-Agent";
+      text = `${payload.removedPlayerName || "Jemand"} fliegt raus und war ${verdict}.`;
     } else if (payload.tie) {
-      text = "Stimmengleichheit — niemand wurde entfernt.";
+      text = "Stimmengleichheit. Niemand fliegt raus.";
+    } else if (payload.skipped) {
+      text = "Die Mehrheit will niemanden rauswerfen.";
     } else {
-      text = "Niemand wurde entfernt.";
+      text = "Niemand fliegt raus.";
     }
-    // Tier 3.6.5: AI-flavored "last words" line, dimmed under the verdict.
-    // Server omits the field on skip/tie so we never render a misleading
-    // parting line for someone who didn't actually leave.
-    const lastWords = payload.lastWords || "";
-    if (lastWords && payload.removedPlayerId) {
-      // Insert as a second line. Falls back to plain string append if the
-      // wrapping element doesn't exist yet — keeps backwards-compat with
-      // the older single-textEl markup.
-      this.textEl.innerHTML = "";
-      const verdict = document.createElement("div");
-      verdict.className = "voting-result-verdict";
-      verdict.textContent = text;
+    this.root.classList.toggle("caught-chaos", !!payload.wasChaosAgent);
+    const verdict = document.createElement("div");
+    verdict.textContent = text;
+    this.textEl.replaceChildren(verdict);
+    // The server omits lastWords on skip/tie.
+    if (payload.lastWords && payload.removedPlayerId) {
       const quote = document.createElement("div");
       quote.className = "voting-result-lastwords";
-      quote.textContent = `„${lastWords}"`;
-      this.textEl.appendChild(verdict);
+      quote.textContent = `\u201e${payload.lastWords}\u201c`;
       this.textEl.appendChild(quote);
-    } else {
-      this.textEl.textContent = text;
     }
     this.root.classList.remove("hidden");
     if (this._timeoutId) clearTimeout(this._timeoutId);
@@ -200,24 +211,26 @@ export class VotingResultToast {
   }
 }
 
+/**
+ * Shown while a living player stands in the war room during PLAYING and still
+ * has his meeting. The meltdown blocks it (server: MELTDOWN_ACTIVE).
+ */
 export class EmergencyMeetingBtn {
-  /**
-   * Visibility logic: the button is shown ONLY when:
-   *   - phase is PLAYING
-   *   - local player exists in players list and isAlive
-   *   - local player is inside the war room AABB
-   *   - local player has not yet used their emergency meeting this round
-   */
   constructor(btnEl, wsClient) {
     this.btn = btnEl;
+    this.label = btnEl.querySelector(".action-label") || btnEl;
     this.ws = wsClient;
-    this._meetingAvailable = true; // server is ultimate authority; this is a pre-check optimization
-    this.btn.addEventListener("click", () => {
-      this.ws.send("call_emergency_meeting", {});
-    });
+    this._meetingAvailable = true; // the server has the last word
+    this.btn.addEventListener("click", () => this.trigger());
   }
 
-  /** Server-side error indicates we used our meeting. Disable button until reset. */
+  trigger() {
+    if (this.btn.classList.contains("hidden") || this.btn.disabled) return false;
+    this.ws.send("call_emergency_meeting", {});
+    return true;
+  }
+
+  /** The server said the meeting is spent. Hide until reset. */
   markMeetingUsed() {
     this._meetingAvailable = false;
     this.btn.classList.add("hidden");
@@ -228,21 +241,22 @@ export class EmergencyMeetingBtn {
     this._meetingAvailable = true;
   }
 
-  update({ phase, players, ownPlayerId, warRoomBounds }) {
-    if (!warRoomBounds || !this._meetingAvailable || phase !== "playing") {
-      this.btn.classList.add("hidden");
-      return;
-    }
+  update({ phase, players, ownPlayerId, warRoomBounds, meltdownActive = false }) {
     const me = (players || []).find((p) => p.id === ownPlayerId);
-    if (!me || me.isAlive === false) {
-      this.btn.classList.add("hidden");
-      return;
-    }
-    const inWarRoom =
+    const visible =
+      this._meetingAvailable &&
+      phase === "playing" &&
+      !!warRoomBounds &&
+      !!me &&
+      me.isAlive !== false &&
       me.x >= warRoomBounds.xMin &&
       me.x <= warRoomBounds.xMax &&
       me.y >= warRoomBounds.yMin &&
       me.y <= warRoomBounds.yMax;
-    this.btn.classList.toggle("hidden", !inWarRoom);
+    this.btn.classList.toggle("hidden", !visible);
+    this.btn.disabled = meltdownActive;
+    this.label.textContent = meltdownActive
+      ? "Meeting gesperrt, erst der Hotfix"
+      : "Meeting einberufen";
   }
 }

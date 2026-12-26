@@ -17,7 +17,7 @@ describe("History", () => {
     history = new History({ maxDepth: 5 });
   });
 
-  it("starts empty — nothing to undo or redo", () => {
+  it("starts empty - nothing to undo or redo", () => {
     expect(history.canUndo()).toBe(false);
     expect(history.canRedo()).toBe(false);
     expect(history.size()).toBe(0);
@@ -51,7 +51,7 @@ describe("History", () => {
     expect(history.canRedo()).toBe(false);
   });
 
-  it("dedups consecutive identical snapshots — drag jitter doesn't bloat history", () => {
+  it("dedups consecutive identical snapshots - drag jitter doesn't bloat history", () => {
     const m = makeMap({ name: "x" });
     history.push(m);
     history.push(m);
@@ -59,7 +59,7 @@ describe("History", () => {
     expect(history.size()).toBe(1);
   });
 
-  it("caps depth at maxDepth — oldest snapshot is dropped", () => {
+  it("caps depth at maxDepth - oldest snapshot is dropped", () => {
     for (let i = 0; i < 7; i++) {
       history.push(makeMap({ name: `step-${i}` }));
     }
