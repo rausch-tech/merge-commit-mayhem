@@ -2,7 +2,7 @@ class_name KindsLoader
 extends Node
 
 # Async fetcher fuer maps/kinds.json + maps/<id>.json gegen den Backend-Server,
-# mit Fallback auf res://maps/. Gehoert zu Tier 3.9 / Option C — Backend ist
+# mit Fallback auf res://maps/. Gehoert zu Tier 3.9 / Option C - Backend ist
 # Single Source of Truth fuer Kinds-Registry, Godot-Client haelt nur eine
 # Demo-Kopie als Offline-Fallback.
 #
@@ -21,7 +21,7 @@ const _RES_KINDS_PATH: String = "res://maps/kinds.json"
 const _RES_MAP_PATH_TEMPLATE: String = "res://maps/%s.json"
 
 # True wenn die Kinds-Registry erfolgreich geladen wurde (HTTP oder Fallback).
-# Idempotent — weitere fetch_kinds-Calls geben sofort True zurueck.
+# Idempotent - weitere fetch_kinds-Calls geben sofort True zurueck.
 static var _kinds_loaded_signal: bool = false
 
 # -- public API --------------------------------------------------------------
@@ -36,9 +36,9 @@ func fetch_kinds(http_base: String) -> bool:
 		if typeof(data) == TYPE_DICTIONARY:
 			MapBuilder.set_kinds_from_dict(data)
 			return true
-		push_warning("KindsLoader: HTTP fetch /api/kinds failed — falling back to res://maps/kinds.json")
-	# Fallback: res://maps/kinds.json. Reaktiviert das alte Verhalten — der
-	# Editor hat eine Demo-Kopie unter godot-3d/maps/, die im Fall „Server
+		push_warning("KindsLoader: HTTP fetch /api/kinds failed - falling back to res://maps/kinds.json")
+	# Fallback: res://maps/kinds.json. Reaktiviert das alte Verhalten - der
+	# Editor hat eine Demo-Kopie unter godot-3d/maps/, die im Fall "Server
 	# offline" einspringt. Drift-toleranz: alt > nichts.
 	if FileAccess.file_exists(_RES_KINDS_PATH):
 		var file := FileAccess.open(_RES_KINDS_PATH, FileAccess.READ)
@@ -46,7 +46,7 @@ func fetch_kinds(http_base: String) -> bool:
 		if typeof(parsed) == TYPE_DICTIONARY:
 			MapBuilder.set_kinds_from_dict(parsed)
 			return true
-	push_warning("KindsLoader: kein Fallback gefunden — alle Kinds rendern als graue Box.")
+	push_warning("KindsLoader: kein Fallback gefunden - alle Kinds rendern als graue Box.")
 	return false
 
 func fetch_map(http_base: String, map_id: String) -> Dictionary:
@@ -54,7 +54,7 @@ func fetch_map(http_base: String, map_id: String) -> Dictionary:
 		var data: Variant = await _http_get_json("%s/api/maps/%s" % [http_base, map_id])
 		if typeof(data) == TYPE_DICTIONARY and not data.is_empty():
 			return data
-		push_warning("KindsLoader: HTTP fetch /api/maps/%s failed — falling back to res://" % map_id)
+		push_warning("KindsLoader: HTTP fetch /api/maps/%s failed - falling back to res://" % map_id)
 	var path := _RES_MAP_PATH_TEMPLATE % map_id
 	if FileAccess.file_exists(path):
 		var file := FileAccess.open(path, FileAccess.READ)

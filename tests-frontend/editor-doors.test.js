@@ -23,7 +23,7 @@ function makeMap() {
       // Two rooms side-by-side sharing a vertical edge at x=200, y in [100,300].
       { id: "a", title: "A", x: 100, y: 100, width: 100, height: 200, color: "#3a4560" },
       { id: "b", title: "B", x: 200, y: 100, width: 100, height: 200, color: "#5a3a70" },
-      // A third room far away — no shared edge with the others.
+      // A third room far away - no shared edge with the others.
       { id: "c", title: "C", x: 600, y: 600, width: 100, height: 100, color: "#3a6a3a" },
     ],
     spawnPoints: [],
@@ -86,7 +86,7 @@ describe("findNearestSharedEdge", () => {
     expect(hit.axis).toBe("x");
     expect(hit.position).toBe(200);
     expect(new Set([hit.roomA, hit.roomB])).toEqual(new Set(["a", "b"]));
-    // Projection onto the edge — clamps to [start,end].
+    // Projection onto the edge - clamps to [start,end].
     expect(hit.projection).toBe(200);
   });
 
@@ -132,7 +132,7 @@ describe("DoorTool", () => {
     tool.onDown(ctx, 100, 95); // edge runs y=[0,100], door width=240 ⇒ no fit, clamps to midpoint
     expect(m.doors).toHaveLength(1);
     const door = m.doors[0];
-    // edge span [0,100] is shorter than the door — clamp logic falls back to
+    // edge span [0,100] is shorter than the door - clamp logic falls back to
     // the projected cursor (no constraint applied since min > max).
     expect(door.position).toBe(95);
   });
@@ -183,7 +183,7 @@ describe("hitTest finds doors", () => {
   });
 });
 
-describe("SelectTool drag — doors", () => {
+describe("SelectTool drag - doors", () => {
   let map, ctx, tool;
   beforeEach(() => {
     map = makeMap();

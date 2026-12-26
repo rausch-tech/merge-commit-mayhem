@@ -3,8 +3,8 @@ LLM provider abstraction (Tier 3.9.1).
 
 Dual-provider hinter `LLMClient` Protocol:
 
-- `AnthropicClient` — Cloud (Claude Haiku per default), Anthropic SDK.
-- `LocalOpenAIClient` — OpenAI-kompatibler Endpoint (z. B. Ollama mit Gemma 4
+- `AnthropicClient` - Cloud (Claude Haiku per default), Anthropic SDK.
+- `LocalOpenAIClient` - OpenAI-kompatibler Endpoint (z. B. Ollama mit Gemma 4
   unter `http://localhost:11434/v1`).
 
 Provider-Selektion via Env-Vars (in dieser Reihenfolge):
@@ -14,7 +14,7 @@ Provider-Selektion via Env-Vars (in dieser Reihenfolge):
 3. Sonst → `None`. Caller fällt auf existierende Heuristik / Templates zurück.
 
 Hard timeout 3 s pro Call (`LLM_TIMEOUT_SEC` overridable). Jede Exception
-wird zu `None` geschluckt — das Spiel muss ohne LLM laufen, sonst killt
+wird zu `None` geschluckt - das Spiel muss ohne LLM laufen, sonst killt
 uns die CI ohne API-Key oder ein down-lokaler Inferenz-Server.
 
 Public API:
@@ -44,7 +44,7 @@ class LLMClient(Protocol):
 
     Eine erfolgreiche Completion gibt den text-Body zurück. Jeder Fehler
     (Timeout, Network, API, Auth) wird vom Provider zu `None` geschluckt
-    und gelogged — Caller müssen niemals exception-handlen.
+    und gelogged - Caller müssen niemals exception-handlen.
     """
 
     def complete(
@@ -60,7 +60,7 @@ class AnthropicClient:
     """Anthropic Messages API client.
 
     Nutzt urllib statt dem `anthropic` SDK damit wir keine extra Dependency
-    in `pyproject.toml` ziehen müssen — wir brauchen nur einen einzigen
+    in `pyproject.toml` ziehen müssen - wir brauchen nur einen einzigen
     POST. System-Prompt wird als top-level `system`-Feld geschickt, damit
     Anthropic Prompt-Caching (sofern serverseitig aktiv) angreifen kann.
     """
@@ -116,7 +116,7 @@ class LocalOpenAIClient:
 
     Wir hitten `<base_url>/chat/completions` mit dem Standard-OpenAI-Schema.
     `base_url` MUSS mit dem Versions-Pfad enden (z. B. `…/v1`), damit
-    `chat/completions` korrekt drangehängt wird — das matched Ollamas
+    `chat/completions` korrekt drangehängt wird - das matched Ollamas
     eigenes URL-Layout (`http://localhost:11434/v1/chat/completions`).
     """
 

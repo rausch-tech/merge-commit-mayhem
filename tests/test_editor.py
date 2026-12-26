@@ -10,7 +10,7 @@ guard:
   * a JSON shaped like what ``editor-state.js::blankMap()`` produces (with a
     single room/spawn/war-room added) loads cleanly through ``load_map()``.
 
-JS-side behaviour is out of scope — no JS test runner in this project.
+JS-side behaviour is out of scope - no JS test runner in this project.
 """
 
 import json

@@ -1,0 +1,21 @@
+# Allowlist: everything is excluded unless the image needs it.
+*
+!pyproject.toml
+!uv.lock
+!app
+!static
+!images
+!sounds
+!maps
+!godot-3d/assets
+# Gitignored, but required: output of scripts/godot-web-export.sh.
+!godot-3d/exports
+
+**/__pycache__
+**/*.pyc
+**/*.import
+**/*.uid
+**/*:Zone.Identifier
+**/.DS_Store
+**/*.tmp
+**/.env*

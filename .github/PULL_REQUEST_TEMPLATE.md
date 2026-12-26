@@ -1,5 +1,5 @@
 <!--
-Danke für den PR. Kurz halten — Details in den Commits.
+Danke für den PR. Kurz halten, Details in den Commits.
 Sicherheits-Fixes bitte vorher per Private Vulnerability Reporting melden,
 nicht direkt als PR (siehe SECURITY.md).
 -->

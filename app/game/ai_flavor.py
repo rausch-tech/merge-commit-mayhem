@@ -1,7 +1,7 @@
 """
 Procedural AI-themed flavor (Tier 3.7).
 
-Wir sind ein KI-Unternehmen — entsprechend lebt das Spiel von LLM-styled
+Wir sind ein KI-Unternehmen - entsprechend lebt das Spiel von LLM-styled
 Variation in Event-Feed, Sabotage-Titeln und Postmortems. Da es im MVP keinen
 echten LLM-Call gibt, würfeln wir aus reichen Templates. Output liest sich
 wie ein müder Senior-Engineer, der einen Incident-Report dictiert.
@@ -26,8 +26,8 @@ _VIBE_INTROS: Final[tuple[str, ...]] = (
 
 _FLAVOR_SABOTAGE: Final[dict[str, tuple[str, ...]]] = {
     "ci_cd_red": (
-        "CI/CD steht. Niemand weiss warum. Alle wissen warum.",
-        "Pipeline rot. Greens wieder schwer zu kriegen — gestern noch alles cool.",
+        "CI/CD steht. Niemand weiß warum. Alle wissen warum.",
+        "Pipeline rot. Greens wieder schwer zu kriegen, gestern noch alles cool.",
         "main ist rot. Vermutlich ein 'kleiner Refactor'.",
         "CI hatte einen Hallucinations-Anfall.",
     ),
@@ -37,7 +37,7 @@ _FLAVOR_SABOTAGE: Final[dict[str, tuple[str, ...]]] = {
         "Tests laufen nur noch im Vibe-Modus.",
     ),
     "merge_conflict_storm": (
-        "Merge Conflict Storm. Wir hatten Plaene fuer heute.",
+        "Merge Conflict Storm. Wir hatten Pläne für heute.",
         "Drei PRs haben gleichzeitig main geforked. Klassisch.",
         "Jemand hat git push --force gerollt. Ohne PR.",
     ),
@@ -47,19 +47,19 @@ _FLAVOR_SABOTAGE: Final[dict[str, tuple[str, ...]]] = {
         "Espresso-Service offline. Productivity drops in 3, 2, ...",
     ),
     "mandatory_meeting": (
-        "Mandatory Meeting. Es haette eine Email sein koennen.",
+        "Mandatory Meeting. Es hätte eine Mail sein können.",
         "Calendar bombt mit OKR-Sync. Engineering blockt.",
-        "Standup ueber Standups beginnt jetzt.",
+        "Standup über Standups beginnt jetzt.",
     ),
     "fake_customer_request": (
-        "Ein Kunde hat 'nur eine kleine Aenderung' gemeldet.",
+        "Ein Kunde hat 'nur eine kleine Änderung' gemeldet.",
         "Sales has questions. Always.",
         "Customer wants Feature X. Was nicht im Backlog ist. Klar.",
     ),
     "lights_out": (
         "PagerDuty-Storm. Sichtweite reduziert auf 'Notruf'.",
         "Server Room im roten Licht. Es flackert, aber stilvoll.",
-        "Monitoring-Dashboard schlaegt Wellen.",
+        "Monitoring-Dashboard schlägt Wellen.",
     ),
     "comms_outage": (
         "Slack ist down. Productivity steigt kurz.",
@@ -69,34 +69,34 @@ _FLAVOR_SABOTAGE: Final[dict[str, tuple[str, ...]]] = {
 }
 
 _FLAVOR_REPAIR: Final[tuple[str, ...]] = (
-    "Repair done. Der Pager schweigt — bis jetzt.",
-    "Outage behoben. Standup laeuft schon.",
+    "Repair done. Der Pager schweigt. Noch..",
+    "Outage behoben. Standup läuft schon.",
     "Service wieder up. Niemand erinnert sich an Logs.",
 )
 
 _FLAVOR_VOTE_KICK: Final[tuple[str, ...]] = (
     "Das Team hat entschieden. Performance Improvement Plan ausgeliefert.",
-    "Du wurdest aus dem Sprint genommen. Gruende: 'vibes'.",
-    "Force-Reboot ausgefuehrt. Coredumped.",
+    "Du wurdest aus dem Sprint genommen. Gründe: 'vibes'.",
+    "Force-Reboot ausgeführt. Coredumped.",
 )
 
 _FLAVOR_BODY_FOUND: Final[tuple[str, ...]] = (
     "Jemand hat nicht 'gut' geschlafen. Genauer: gar nicht mehr.",
     "Stale process gefunden. Reboot-Diagnose ausstehend.",
-    "Body discovered. Postmortem in Standup naechste Woche.",
+    "Body discovered. Postmortem in Standup nächste Woche.",
 )
 
 # --- last-words after a vote-kick (Tier 3.6.5) -----------------------------
 #
 # Server attaches one of these to ``voting_result.lastWords`` when a player
-# is eliminated. Two pools so the line subtly shades — chaos goes out
+# is eliminated. Two pools so the line subtly shades - chaos goes out
 # trolling, release-team goes out unfairly accused. Skipped/tied votes get
 # nothing; fallback empty string keeps the wire shape stable.
 
 _LAST_WORDS_RELEASE: Final[tuple[str, ...]] = (
     "Last commit message: 'fix: nothing wrong here'.",
     "Geht so raus. Hat noch eine PR offen.",
-    "Out-of-Office bis zur naechsten Retro.",
+    "Out-of-Office bis zur nächsten Retro.",
     "Tippt noch eine Slack-Nachricht: 'aber...'.",
     "Logs sagen: war ehrlich. Niemand schaut Logs.",
     "Letztes Wort: 'ich war im Server-Room weil...'",
@@ -104,7 +104,7 @@ _LAST_WORDS_RELEASE: Final[tuple[str, ...]] = (
 
 _LAST_WORDS_CHAOS: Final[tuple[str, ...]] = (
     "Letzter Commit: ``rm -rf .pipeline``. Nicht reverted.",
-    "Geht. Loescht den Slack-Thread auf dem Weg raus.",
+    "Geht. Löscht den Slack-Thread auf dem Weg raus.",
     "Vibes-only-Mode: deactivated. Niemand bemerkt's.",
     "Zwinkert kurz Richtung console.error.",
     "Lacht. Sagt: 'War's wert.'",
@@ -114,7 +114,7 @@ _LAST_WORDS_CHAOS: Final[tuple[str, ...]] = (
 
 def flavor_last_words(*, was_chaos: bool, rng: random.Random | None = None) -> str:
     """One-line "last words" from an eliminated player. Pool depends on team
-    so chaos goes out trolling, release-team goes out aggrieved — but never
+    so chaos goes out trolling, release-team goes out aggrieved - but never
     leaks role beyond what the public ``was_chaos_agent`` flag already
     discloses in the same voting_result message."""
     r = rng or random
@@ -125,7 +125,7 @@ def flavor_last_words(*, was_chaos: bool, rng: random.Random | None = None) -> s
 def pick_event_text(category: str, *, default: str = "", rng: random.Random | None = None) -> str:
     """Return a single random flavor line for the given event category. Falls
     back to ``default`` if no pool exists. Pools are merged with the legacy
-    sabotage texts so we never lose the canonical message — the WS event feed
+    sabotage texts so we never lose the canonical message - the WS event feed
     already keeps both."""
     r = rng or random
     pool: tuple[str, ...] = ()
@@ -145,69 +145,70 @@ def pick_event_text(category: str, *, default: str = "", rng: random.Random | No
 # --- postmortem generator --------------------------------------------------
 
 _POSTMORTEM_OPENERS: Final[tuple[str, ...]] = (
-    "## Postmortem — Release {n}\n",
-    "## Incident Postmortem — Sprint {n}\n",
-    "## RCA — Release Window {n}\n",
+    "## Postmortem: Release {n}\n",
+    "## Postmortem: Sprint {n}\n",
+    "## Ursachenanalyse: Release-Fenster {n}\n",
 )
 
 _AI_NARRATOR_OPENINGS: Final[tuple[str, ...]] = (
-    "Generated by Claude (vibes-only mode). ",
-    "Auto-drafted by an LLM at 3 AM. ",
-    "Synthesized from logs, screams, and Slack threads. ",
+    "Verfasst von einer KI im Vibe-Modus. ",
+    "Nachts um drei automatisch zusammengeschrieben. ",
+    "Rekonstruiert aus Logs, Geschrei und Slack-Threads. ",
 )
 
 _OUTRO_LINES: Final[tuple[str, ...]] = (
-    "Action items: noch keine. Wir vergessen es bis zum naechsten Sprint.",
-    "Lessons learned: die gleichen wie letztes Mal.",
-    "Next steps: post-coffee retro.",
-    "Follow-up: 'kleine Aenderung' wird ab sofort als Feature klassifiziert.",
+    "Maßnahmen: noch keine. Wir vergessen es bis zum nächsten Sprint.",
+    "Gelernt haben wir das Gleiche wie letztes Mal.",
+    "Nächster Schritt: Retro, aber erst nach dem Kaffee.",
+    "Eine 'kleine Änderung' gilt ab sofort als Feature.",
 )
 
 
-def _bullets_from_summary(summary: dict) -> list[str]:
-    """Turn the per-round summary dict into prose bullets."""
+def count_of(n: int, one: str, many: str) -> str:
+    """German count with the right form: "1 Sabotage", "2 Sabotagen"."""
+    return f"{n} {one if n == 1 else many}"
+
+
+def _findings(summary: dict) -> list[str]:
+    """What the numbers mean. The numbers themselves and the awards are on the
+    endscreen already, right above this text."""
     lines: list[str] = []
-    rp = summary.get("releaseProgress", 0)
-    ps = summary.get("pipelineStability", 0)
-    inc = summary.get("incidents", 0)
-    lines.append(f"- Release-Progress am Ende: **{rp} %** (Pipeline {ps} %, Incidents {inc} %).")
-    sab_total = summary.get("sabotagesTriggered", 0)
-    rep_total = summary.get("repairsCompleted", 0)
-    lines.append(
-        f"- Sabotagen ausgeloest: **{sab_total}** — Repairs durchgezogen: **{rep_total}**."
-    )
-    kills = summary.get("kills", 0)
-    if kills:
-        lines.append(f"- Force-Reboots im Office: **{kills}**. Coredumps zaehlen.")
-    awards = summary.get("awards") or []
-    for award in awards[:4]:
-        lines.append(f"- *{award['title']}*: **{award['playerName']}** — {award['reason']}.")
+    if summary.get("sabotagesTriggered", 0) == 0:
+        lines.append("- Sabotiert hat niemand. Kaputt war es trotzdem.")
+    elif summary.get("repairsCompleted", 0) == 0:
+        lines.append("- Repariert wurde nichts. Alle dachten, das macht jemand anderes.")
+    else:
+        lines.append("- Repariert wurde auch. Meistens das, was am lautesten geblinkt hat.")
+    if summary.get("kills", 0):
+        lines.append("- Es gab Force-Reboots an Kollegen. HR möchte darüber sprechen.")
+    if summary.get("pipelineStability", 100) < 50:
+        lines.append("- Die Pipeline braucht jetzt vor allem Ruhe.")
+    if summary.get("incidents", 0) >= 50:
+        lines.append("- Der Pager liegt im Kühlschrank. Dort bleibt er.")
+    if summary.get("releaseProgress", 0) >= 80 and summary.get("winner") == "chaos_agents":
+        lines.append("- Das Release war fast fertig. Das sagt man so.")
     return lines
 
 
 def generate_postmortem(summary: dict, rng: random.Random | None = None) -> str:
-    """Compose a multi-line postmortem string from the round summary. The
-    output is intentionally LLM-styled — it's the kind of thing a tired
-    senior engineer would dictate in retro."""
+    """Compose a multi-line postmortem from the round summary, in the tone of a
+    tired senior engineer in the retro."""
     r = rng or random
-    n = summary.get("roundNumber", 1)
-    opener = r.choice(_POSTMORTEM_OPENERS).format(n=n)
+    opener = r.choice(_POSTMORTEM_OPENERS).format(n=summary.get("roundNumber", 1))
     narrator = r.choice(_AI_NARRATOR_OPENINGS)
     winner = summary.get("winner") or "?"
     if winner == "release_team":
         verdict = (
-            "Das Release-Team hat es ueber die Linie gebracht. Knapp, mit "
-            "viel Kaffee und weniger Wuerde als erhofft."
+            "Das Release-Team hat es über die Linie gebracht. Knapp, mit "
+            "viel Kaffee und weniger Würde als erhofft."
         )
     elif winner == "chaos_agents":
         verdict = (
-            "Chaos-Agenten haben uns die Pipeline auseinandergenommen. "
+            "Die Chaos-Agenten haben uns die Pipeline auseinandergenommen. "
             "Kein Release. Es war 'genau wie letzten Sprint'."
         )
     else:
-        verdict = "Das Spiel endete unentschieden. Wir tun so, als waere das ein Erfolg."
-
-    bullets = "\n".join(_bullets_from_summary(summary))
+        verdict = "Das Spiel endete unentschieden. Wir tun so, als wäre das ein Erfolg."
+    findings = "\n".join(_findings(summary))
     outro = r.choice(_OUTRO_LINES)
-
-    return f"{opener}{narrator}{verdict}\n\n{bullets}\n\n{outro}"
+    return f"{opener}{narrator}{verdict}\n\n{findings}\n\n{outro}"

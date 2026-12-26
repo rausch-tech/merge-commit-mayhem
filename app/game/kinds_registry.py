@@ -4,7 +4,7 @@ Reads ``maps/kinds.json`` once, exposes a fast membership check that the
 ``MapObject.kind`` Pydantic-validator wires up. Other consumers (the Godot
 client's ``map_builder.gd``, the browser renderer ``static/render.js``,
 the editor palette ``static/editor/editor-kinds.js``) read the same file
-directly — Pydantic just guarantees that nothing slips onto the wire that
+directly - Pydantic just guarantees that nothing slips onto the wire that
 no consumer knows about.
 
 **Failure mode: fail-loud.** A missing or malformed ``kinds.json`` raises
@@ -31,7 +31,7 @@ _META_PREFIX: Final[str] = "_"
 
 _KINDS_PATH: Final[Path] = Path(__file__).parent.parent.parent / "maps" / "kinds.json"
 
-# Lazy-loaded cache. ``None`` means "not loaded yet" — the next lookup
+# Lazy-loaded cache. ``None`` means "not loaded yet" - the next lookup
 # triggers a read. ``reload_kinds_registry()`` resets it to force a
 # re-read at the next lookup (or when called explicitly during tests).
 _KINDS_CACHE: dict[str, Any] | None = None
@@ -40,7 +40,7 @@ _KINDS_CACHE: dict[str, Any] | None = None
 def discover_kinds(path: Path | None = None) -> dict[str, Any]:
     """Read ``kinds.json`` verbatim and return the parsed dict.
 
-    Includes the ``_meta`` block — callers that need just the valid-kind
+    Includes the ``_meta`` block - callers that need just the valid-kind
     set should iterate and filter underscore-prefixed keys (or use
     :func:`known_kinds`).
 
@@ -48,7 +48,7 @@ def discover_kinds(path: Path | None = None) -> dict[str, Any]:
     call time so monkey-patching in tests works without rebinding default
     args (same pattern as ``discover_maps``).
 
-    Raises ``RuntimeError`` when the file is missing or unreadable —
+    Raises ``RuntimeError`` when the file is missing or unreadable -
     fail-loud so a broken deploy surfaces immediately instead of silently
     accepting unknown kinds.
     """
@@ -89,7 +89,7 @@ def is_known_kind(kind: str) -> bool:
     """O(1) check whether ``kind`` is a registered MapObject kind.
 
     Underscore-prefixed names (the ``_meta`` block) are explicitly NOT
-    valid kinds — even if someone names their MapObject ``_meta`` it'd
+    valid kinds - even if someone names their MapObject ``_meta`` it'd
     fail validation, which is intentional.
     """
     if not kind or kind.startswith(_META_PREFIX):

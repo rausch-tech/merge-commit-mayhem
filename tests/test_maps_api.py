@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.game import game_map as gm
-from app.main import app
+from app.main import EDITOR_SAVE_ENV, app
 
 
 @pytest.fixture
@@ -27,7 +27,8 @@ def tmp_maps_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def client() -> TestClient:
+def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv(EDITOR_SAVE_ENV, "1")
     return TestClient(app)
 
 
@@ -138,10 +139,10 @@ def test_put_map_overwrites_existing(tmp_maps_dir: Path, client: TestClient) -> 
 
 
 def test_put_map_invalid_id_rejected(tmp_maps_dir: Path, client: TestClient) -> None:
-    """Path-traversal-ish ids fail with 400 — the disk never sees them."""
+    """Path-traversal-ish ids fail with 400 - the disk never sees them."""
     r = client.put("/api/maps/../etc_passwd", json=_minimal_map())
     # Either FastAPI normalizes the URL to nothing matching (404) or our
-    # validator catches it (400). Both block the write — we just need to
+    # validator catches it (400). Both block the write - we just need to
     # confirm nothing was written.
     assert r.status_code in (400, 404)
     assert not list(tmp_maps_dir.glob("*.json"))
@@ -186,3 +187,18 @@ def test_is_valid_map_id() -> None:
     assert not gm.is_valid_map_id("a" * 41)  # too long
     assert not gm.is_valid_map_id("a/b")  # slash
     assert not gm.is_valid_map_id("..")
+
+
+@pytest.mark.parametrize("value", [None, "", "0", "true"])
+def test_put_map_is_off_unless_explicitly_enabled(
+    tmp_maps_dir: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    """A public server must not let anonymous visitors write maps."""
+    if value is None:
+        monkeypatch.delenv(EDITOR_SAVE_ENV, raising=False)
+    else:
+        monkeypatch.setenv(EDITOR_SAVE_ENV, value)
+    r = TestClient(app).put("/api/maps/evil", json=_minimal_map())
+    assert r.status_code == 403
+    assert "abgeschaltet" in r.json()["detail"]
+    assert list(tmp_maps_dir.iterdir()) == []

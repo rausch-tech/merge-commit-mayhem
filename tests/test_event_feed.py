@@ -9,6 +9,7 @@ from app.game.game_room import (
 )
 from app.game.models import Phase
 from app.game.tasks import TASK_RESPAWN_COOLDOWN, task_by_id
+from tests.conftest import place, ready_takedowns, war_room_spot
 
 # --- helpers --------------------------------------------------------------
 
@@ -25,6 +26,7 @@ def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[
     for i in range(player_count):
         ids.append(room.add_player(f"p{i}").id)
     room.start(requesting_player_id=ids[0], rng=random.Random(seed))
+    ready_takedowns(room)
     make_task_hold_e(room, "review_pr")
     return room, ids
 
@@ -89,6 +91,7 @@ def test_task_complete_emits_event():
     p = room.players[pid]
     task_x, task_y = room.task_position("review_pr")
     p.x, p.y = task_x, task_y
+    p.role = "developer"  # roles work at different speeds
     room.apply_task_hold_start(pid, "review_pr")
     pre_seqs = {e.seq for e in room.events}
     # Required time is 5.0s -- one big tick is enough to finish.
@@ -110,8 +113,7 @@ def test_voting_result_does_not_leak_role():
     def _eliminate_in_meeting(eliminate_team: str) -> tuple[str, str]:
         room, ids = _started_room(player_count=3)
         caller_id = ids[0]
-        room.players[caller_id].x = 2000.0
-        room.players[caller_id].y = 2000.0
+        place(room.players[caller_id], war_room_spot(room))
         room.call_emergency_meeting(caller_id, rng=random.Random(0))
         target_id = next(
             p.id for p in room.players.values() if p.team == eliminate_team and p.is_alive
@@ -184,7 +186,7 @@ def test_reconnect_emits_event_only_during_play():
     pid = ids[1]
     room.mark_disconnected(pid)
     pre_seqs = {e.seq for e in room.events}
-    room.mark_reconnected(pid)
+    room.mark_reconnected(pid, room.players[pid].rejoin_token)
     new_events = [e for e in room.events if e.seq not in pre_seqs]
     assert len(new_events) == 1
     assert new_events[0].severity == "info"
@@ -221,6 +223,7 @@ def test_start_clears_events_and_emits_kickoff():
     assert len(room.events) == 2
 
     room.start(requesting_player_id=a.id, rng=random.Random(0))
+    ready_takedowns(room)
     # After start: only the kickoff event remains.
     assert len(room.events) == 1
     only = room.events[0]
@@ -301,6 +304,7 @@ def test_task_cooldown_does_not_re_emit_completion():
     p = room.players[pid]
     task_x, task_y = room.task_position("review_pr")
     p.x, p.y = task_x, task_y
+    p.role = "developer"  # roles work at different speeds
     room.apply_task_hold_start(pid, "review_pr")
     required = task_by_id("review_pr").required_seconds
     room.tick(required + 0.1)

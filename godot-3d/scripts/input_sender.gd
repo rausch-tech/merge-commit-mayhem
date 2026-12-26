@@ -1,41 +1,56 @@
 class_name InputSender
 extends Node
 
-# WASD + arrow-key sampling at 20 Hz. Sends player_input on change, with a
-# 50ms throttle to avoid spam.
+# WASD and arrow keys sampled every frame, sent on change with at most 20 Hz.
 
-const SEND_INTERVAL: float = 0.05  # 50 ms = 20 Hz
+const SEND_INTERVAL: float = 0.05
 
 var _ws: WSClient = null
-var _accum: float = 0.0
-var _last_state: Dictionary = {"up": false, "down": false, "left": false, "right": false}
-var _dirty: bool = true
+var _accum: float = SEND_INTERVAL
+var _sent: int = -1
 var _enabled: bool = false
+# While blocked (chat focus, mini game, menu) an all-released state is sent, so
+# the character stops instead of running on.
+var _blocked: bool = false
 
 func attach(ws: WSClient) -> void:
 	_ws = ws
 
 func set_enabled(value: bool) -> void:
 	_enabled = value
-	if value:
-		# Flush a fresh "all-released" baseline when disabled (avoid stuck input).
-		_dirty = true
-		_accum = SEND_INTERVAL
+	resend()
+
+func set_blocked(value: bool) -> void:
+	_blocked = value
+
+# Forces a fresh packet, e.g. after a reconnect.
+func resend() -> void:
+	_sent = -1
+	_accum = SEND_INTERVAL
 
 func _process(delta: float) -> void:
 	if _ws == null or not _enabled:
 		return
-	var current := {
-		"up": Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP),
-		"down": Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN),
-		"left": Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT),
-		"right": Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT),
-	}
-	if current.hash() != _last_state.hash():
-		_dirty = true
-		_last_state = current
 	_accum += delta
-	if _dirty and _accum >= SEND_INTERVAL:
-		_ws.send(Protocol.TYPE_PLAYER_INPUT, current)
-		_accum = 0.0
-		_dirty = false
+	if _accum < SEND_INTERVAL:
+		return
+	var bits: int = 0 if _blocked else _sample()
+	if bits == _sent:
+		return
+	_sent = bits
+	_accum = 0.0
+	_ws.send(Protocol.TYPE_PLAYER_INPUT, {
+		"up": bits & 1 != 0, "down": bits & 2 != 0, "left": bits & 4 != 0, "right": bits & 8 != 0,
+	})
+
+func _sample() -> int:
+	var bits: int = 0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		bits |= 1
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		bits |= 2
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		bits |= 4
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		bits |= 8
+	return bits

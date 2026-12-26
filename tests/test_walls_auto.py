@@ -63,7 +63,7 @@ def test_door_cuts_shared_edge_into_two_segments():
     # Door at y=50 ± 10 → walls (92, 0, 108, 40) and (92, 60, 108, 100).
     assert (100 - WALL_THICKNESS, 0, 100 + WALL_THICKNESS, 40) in walls
     assert (100 - WALL_THICKNESS, 60, 100 + WALL_THICKNESS, 100) in walls
-    # The shared edge is fully covered by these two segments — no other
+    # The shared edge is fully covered by these two segments - no other
     # vertical wall at x=100 should exist.
     vertical_at_100 = [
         w for w in walls if w[0] == 100 - WALL_THICKNESS and w[2] == 100 + WALL_THICKNESS
@@ -72,7 +72,7 @@ def test_door_cuts_shared_edge_into_two_segments():
 
 
 def test_door_filling_entire_edge_leaves_no_wall():
-    """A door wider than the shared edge is clamped to the edge — no wall
+    """A door wider than the shared edge is clamped to the edge - no wall
     segments remain. Edge case for very tall corridors with full-height
     archways."""
     door = Door(
@@ -114,7 +114,7 @@ def test_room_in_middle_of_map_gets_four_perimeter_walls():
 
 def test_map_perimeter_edges_are_not_walled():
     """If a room sits flush with the map outer edge, that edge is not
-    walled — the MovementController clamps perimeter."""
+    walled - the MovementController clamps perimeter."""
     m = GameMap(
         name="full",
         size=MapSize(width=200, height=200),
@@ -122,7 +122,7 @@ def test_map_perimeter_edges_are_not_walled():
         war_room_id="a",
     )
     walls = compute_walls(m)
-    # Single room covers the whole map — no walls anywhere.
+    # Single room covers the whole map - no walls anywhere.
     assert walls == []
 
 
@@ -160,7 +160,7 @@ _room_strat = st.tuples(
 @given(seed=st.integers(min_value=0, max_value=2**31 - 1))
 @settings(max_examples=20, deadline=None)
 def test_compute_walls_is_deterministic(seed):
-    """Same map → same walls (modulo iteration order — sort to compare)."""
+    """Same map → same walls (modulo iteration order - sort to compare)."""
     import random
 
     rng = random.Random(seed)

@@ -1,4 +1,4 @@
-"""Meeting controller — emergency meetings, voting, take-downs, body reports.
+"""Meeting controller: emergency meetings, voting, take-downs, body reports.
 
 Bundles every player action that can either trigger a meeting (chaos
 take-down → body → reporter call, war-room emergency call) or happen
@@ -6,21 +6,23 @@ inside one (vote, skip, the auto-resolve when the timer or unanimous-
 vote condition fires). Lives together because the data flow is one
 linear pipeline: take-down spawns a Body → another player reports it →
 phase flips to MEETING → votes accumulate → resolve eliminates a
-player and flips back to PLAYING.
+player and flips to VERDICT, a short pause before PLAYING goes on.
 
 Public surface:
     - apply_takedown(killer_id, target_id) -> Body
     - apply_report_body(reporter_id, body_id, rng=None)
     - call_emergency_meeting(requesting_player_id, rng=None)
-    - begin_meeting(caller_id, title, body, consume_quota) — shared
+    - begin_meeting(caller_id, title, body, consume_quota): shared
       PLAYING -> MEETING transition, also used by the Scrum-Master
       'standup' ability
     - cast_vote(voter_id, target_id)
     - skip_vote(voter_id)
     - resolve_meeting() -> eliminated player id or None
+    - tick_verdict(dt): VERDICT -> PLAYING, or ENDED
     - all_alive_voted()
     - aggregate_vote_counts()
     - snapshot_context(reporter_id, body)
+    - ensure_no_meltdown() raises MELTDOWN_ACTIVE
 """
 
 from __future__ import annotations
@@ -29,8 +31,17 @@ import random
 import uuid
 from typing import TYPE_CHECKING
 
+from app.game.balance import (
+    MEETING_DURATION_SECONDS,
+    REPORT_RADIUS,
+    TAKEDOWN_COOLDOWN,
+    TAKEDOWN_COOLDOWN_FLOOR,
+    TAKEDOWN_RADIUS,
+    VERDICT_SECONDS,
+)
 from app.game.models import InputState, Phase
 from app.game.runtime import Body, GameRoomError
+from app.game.vision import can_see
 from app.game.voting import SKIP_TARGET
 from app.game.voting import tally as _tally_votes
 from app.protocol import (
@@ -43,19 +54,6 @@ from app.protocol import (
 if TYPE_CHECKING:
     from app.game.game_room import GameRoom
 
-
-TAKEDOWN_RADIUS = 40.0  # px
-"""Max distance between killer and victim for ``apply_takedown``."""
-
-TAKEDOWN_COOLDOWN = 25.0  # seconds
-"""Cooldown between successive take-downs by the same chaos agent."""
-
-REPORT_RADIUS = 40.0  # px
-"""Max distance between reporter and body for ``apply_report_body``."""
-
-MEETING_DURATION_SECONDS = 60.0
-"""Voting window after a meeting starts. Resolves earlier if every alive
-player has voted."""
 
 _MEETING_TITLES = [
     "Wer hat auf main gepusht?",
@@ -74,40 +72,43 @@ class MeetingController:
 
     def apply_takedown(self, killer_id: str, target_id: str) -> Body:
         """Eliminate the target via stealth take-down. Authoritative.
-        No event emission — a take-down must not leak to the public feed."""
+        No event emission - a take-down must not leak to the public feed."""
         room = self._room
         if room.phase is not Phase.PLAYING:
-            raise GameRoomError(code="WRONG_PHASE", message="Take-Down nur im PLAYING.")
+            raise GameRoomError(
+                code="WRONG_PHASE", message="Take-Downs gehen nur während der Runde."
+            )
         killer = room.players.get(killer_id)
         if killer is None or not killer.is_connected:
-            raise GameRoomError(code="UNKNOWN_PLAYER", message="Killer nicht im Raum.")
+            raise GameRoomError(code="UNKNOWN_PLAYER", message="Du bist nicht in diesem Raum.")
         if not killer.is_alive:
-            raise GameRoomError(
-                code="PLAYER_ELIMINATED", message="Eliminierte Spieler koennen nichts tun."
-            )
+            raise GameRoomError(code="PLAYER_ELIMINATED", message="Geister schalten niemanden aus.")
         if killer.team != "chaos_agents":
             raise GameRoomError(
-                code="NOT_CHAOS_AGENT", message="Nur Chaos-Agenten koennen Take-Down nutzen."
+                code="NOT_CHAOS_AGENT", message="Take-Downs sind Chaos-Agenten vorbehalten."
             )
         target = room.players.get(target_id)
         if target is None:
             raise GameRoomError(code="UNKNOWN_TARGET", message="Ziel nicht im Raum.")
         if not target.is_connected:
             raise GameRoomError(code="UNKNOWN_TARGET", message="Ziel nicht verbunden.")
-        if not target.is_alive:
-            raise GameRoomError(code="TARGET_ELIMINATED", message="Ziel ist bereits ausgeschaltet.")
         if target_id == killer_id:
             raise GameRoomError(
-                code="INVALID_TARGET", message="Du kannst dich nicht selbst killen."
+                code="INVALID_TARGET", message="Dich selbst auszuschalten bringt nichts."
             )
         if target.team == "chaos_agents":
             raise GameRoomError(
                 code="INVALID_TARGET",
-                message="Chaos-Agenten koennen sich nicht gegenseitig ausschalten.",
+                message="Chaos-Agenten schalten sich nicht gegenseitig aus.",
             )
-        dx = killer.x - target.x
-        dy = killer.y - target.y
-        if (dx * dx + dy * dy) > (TAKEDOWN_RADIUS * TAKEDOWN_RADIUS):
+        if not target.is_alive and target_id in room.known_dead:
+            raise GameRoomError(code="TARGET_ELIMINATED", message="Ziel ist bereits ausgeschaltet.")
+        # An undiscovered death must read like "not here". The walls count too:
+        # two players leaning on opposite sides of one are within the radius.
+        in_reach = can_see(
+            (killer.x, killer.y), (target.x, target.y), TAKEDOWN_RADIUS, room.layout.sight_walls
+        )
+        if not target.is_alive or not in_reach:
             raise GameRoomError(code="OUT_OF_RANGE", message="Ziel ist zu weit weg.")
         if room.takedown_cooldowns.get(killer_id, 0.0) > 0:
             raise GameRoomError(code="TAKEDOWN_ON_COOLDOWN", message="Take-Down auf Cooldown.")
@@ -123,12 +124,8 @@ class MeetingController:
         )
         target.is_alive = False
         target.input_state = InputState()
-        # Drop any task holds the target had (mirror mark_disconnected cleanup).
-        for task in room.tasks.values():
-            if target_id in task.per_player_progress:
-                task.per_player_progress.pop(target_id)
-                if not task.per_player_progress and task.status == "in_progress":
-                    task.status = "available"
+        room._release_task_holds(target_id)
+        room.kills += 1
         # Tier 3.1: a take-down victim drops their mini-game (and the modal
         # snaps shut on the client when the framework forwards 'killed').
         if target_id in room.active_mini_games:
@@ -142,33 +139,30 @@ class MeetingController:
         war-room requirement and the per-round emergency meeting quota."""
         room = self._room
         if room.phase is not Phase.PLAYING:
-            raise GameRoomError(code="WRONG_PHASE", message="Report nur im PLAYING.")
+            raise GameRoomError(code="WRONG_PHASE", message="Melden geht nur während der Runde.")
         reporter = room.players.get(reporter_id)
         if reporter is None or not reporter.is_connected:
-            raise GameRoomError(code="UNKNOWN_PLAYER", message="Reporter nicht im Raum.")
+            raise GameRoomError(code="UNKNOWN_PLAYER", message="Du bist nicht in diesem Raum.")
         if not reporter.is_alive:
-            raise GameRoomError(
-                code="PLAYER_ELIMINATED", message="Eliminierte Spieler koennen nichts melden."
-            )
+            raise GameRoomError(code="PLAYER_ELIMINATED", message="Geister können nichts melden.")
         body = room.bodies.get(body_id)
         if body is None:
-            raise GameRoomError(code="UNKNOWN_BODY", message="Unbekannter Body.")
+            raise GameRoomError(code="UNKNOWN_BODY", message="Hier liegt niemand mehr.")
         dx = reporter.x - body.x
         dy = reporter.y - body.y
         if (dx * dx + dy * dy) > (REPORT_RADIUS * REPORT_RADIUS):
-            raise GameRoomError(code="OUT_OF_RANGE", message="Body ist zu weit weg.")
+            raise GameRoomError(code="OUT_OF_RANGE", message="Die Leiche ist zu weit weg.")
 
-        # Pop the body and emit the public danger event.
-        room.bodies.pop(body_id, None)
         room._emit_event(
             "danger",
-            f"{reporter.name} hat einen Body gefunden: {body.victim_name}.",
+            f"{reporter.name} hat eine Leiche gefunden: {body.victim_name}.",
         )
+        room.meltdown.stop("Leichenfund. Prod wurde notfallmäßig zurückgerollt.")
 
         # Direct transition into MEETING. Bypass war-room + meeting quota.
         self.begin_meeting(
             caller_id=reporter_id,
-            title=f"Body Report: {body.victim_name}",
+            title=f"Leichenfund: {body.victim_name}",
             body=body,
             consume_quota=False,
         )
@@ -182,23 +176,24 @@ class MeetingController:
     ) -> None:
         room = self._room
         if room.phase is not Phase.PLAYING:
-            raise GameRoomError(code="WRONG_PHASE", message="Meetings only during playing.")
+            raise GameRoomError(code="WRONG_PHASE", message="Meetings gehen nur während der Runde.")
         player = room.players.get(requesting_player_id)
         if player is None:
-            raise GameRoomError(code="UNKNOWN_PLAYER", message="Player not in room.")
+            raise GameRoomError(code="UNKNOWN_PLAYER", message="Du bist nicht in diesem Raum.")
         if not player.is_alive:
             raise GameRoomError(
-                code="PLAYER_ELIMINATED", message="Eliminated players cannot call meetings."
+                code="PLAYER_ELIMINATED", message="Geister berufen keine Meetings ein."
             )
+        self.ensure_no_meltdown()
         if not room._is_in_war_room(player):
             raise GameRoomError(
                 code="NOT_IN_WAR_ROOM",
-                message="Emergency meetings can only be called from the War Room.",
+                message="Meetings lassen sich nur im War Room einberufen.",
             )
         if not room.players_with_meeting_left.get(requesting_player_id, False):
             raise GameRoomError(
                 code="NO_MEETING_LEFT",
-                message="You already used your emergency meeting this round.",
+                message="Dein Meeting für diese Runde ist schon verbraucht.",
             )
 
         r = rng or random.SystemRandom()
@@ -209,34 +204,45 @@ class MeetingController:
             consume_quota=True,
         )
 
+    def ensure_no_meltdown(self) -> None:
+        if self._room.meltdown.active:
+            raise GameRoomError(
+                code="MELTDOWN_ACTIVE", message="Prod ist Lava. Erst löschen, dann reden."
+            )
+
     # --- voting --------------------------------------------------------------
 
     def cast_vote(self, voter_id: str, target_id: str) -> None:
         room = self._room
         if room.phase is not Phase.MEETING:
-            raise GameRoomError(code="WRONG_PHASE", message="No meeting active.")
+            raise GameRoomError(code="WRONG_PHASE", message="Gerade läuft kein Meeting.")
         voter = room.players.get(voter_id)
         if voter is None or not voter.is_alive:
-            raise GameRoomError(code="CANNOT_VOTE", message="Only living players can vote.")
+            raise GameRoomError(code="CANNOT_VOTE", message="Nur Lebende stimmen ab.")
         target = room.players.get(target_id)
         if target is None or not target.is_alive:
-            raise GameRoomError(
-                code="INVALID_TARGET", message="Vote target must be a living player."
-            )
+            raise GameRoomError(code="INVALID_TARGET", message="Diese Person steht nicht zur Wahl.")
         room.votes[voter_id] = target_id
 
     def skip_vote(self, voter_id: str) -> None:
         room = self._room
         if room.phase is not Phase.MEETING:
-            raise GameRoomError(code="WRONG_PHASE", message="No meeting active.")
+            raise GameRoomError(code="WRONG_PHASE", message="Gerade läuft kein Meeting.")
         voter = room.players.get(voter_id)
         if voter is None or not voter.is_alive:
-            raise GameRoomError(code="CANNOT_VOTE", message="Only living players can vote.")
+            raise GameRoomError(code="CANNOT_VOTE", message="Nur Lebende stimmen ab.")
         room.votes[voter_id] = SKIP_TARGET
 
     def all_alive_voted(self) -> bool:
-        living = set(self._living_player_ids())
-        return living.issubset(set(self._room.votes.keys()))
+        """True once nobody is left to wait for. Somebody who dropped out does
+        not hold up the others, but a vote already cast still counts. Without
+        any vote (everybody lost the connection at once) the timer decides."""
+        room = self._room
+        if not room.votes:
+            return False
+        return all(
+            pid in room.votes for pid in self._living_player_ids() if room.players[pid].is_connected
+        )
 
     def aggregate_vote_counts(self) -> dict[str, int]:
         """Return {target_id: count} aggregating cast votes; SKIP_TARGET stays as ''."""
@@ -246,7 +252,7 @@ class MeetingController:
         return counts
 
     def resolve_meeting(self) -> str | None:
-        """Tally votes, eliminate the loser if any, transition back to PLAYING.
+        """Tally votes, eliminate the loser if any, start the verdict pause.
         Returns the eliminated player_id or None."""
         room = self._room
         eliminated_id = _tally_votes(room.votes)
@@ -268,9 +274,11 @@ class MeetingController:
         last_words = ""
         if eliminated_id and eliminated_id in room.players:
             room.players[eliminated_id].is_alive = False
+            room.known_dead.add(eliminated_id)
+            room.voted_out_ids.append(eliminated_id)
             was_chaos = room.players[eliminated_id].team == "chaos_agents"
             removed_name = room.players[eliminated_id].name
-            # Tier 3.6.5: AI-flavored "last words" — only when someone is
+            # Tier 3.6.5: AI-flavored "last words" - only when someone is
             # actually eliminated. Skipped + tied votes get an empty string
             # so the client doesn't render a misleading parting line.
             from app.game.ai_flavor import flavor_last_words
@@ -287,26 +295,37 @@ class MeetingController:
         }
 
         # Emit a public, role-neutral event. The text MUST NOT depend on
-        # was_chaos — doing so would leak role info to spectators.
+        # was_chaos - doing so would leak role info to spectators.
         if eliminated_id:
             room._emit_event("info", f"{removed_name} wurde aus dem Team entfernt.")
         elif named_tie:
-            room._emit_event("warn", "Patt — niemand wurde entfernt.")
+            room._emit_event("warn", "Patt. Niemand wurde entfernt.")
         elif skip_won:
             room._emit_event("info", "Niemand wurde entfernt.")
 
-        # Reset meeting state and return to PLAYING.
+        # Reset meeting state. PLAYING goes on after the pause.
         room.meeting_remaining_seconds = 0.0
         room.meeting_caller_id = None
         room.meeting_title = ""
         room.votes = {}
-        room.phase = Phase.PLAYING
+        for chaos_id, cooldown in room.takedown_cooldowns.items():
+            room.takedown_cooldowns[chaos_id] = max(cooldown, TAKEDOWN_COOLDOWN_FLOOR)
+        room.phase = Phase.VERDICT
+        room.verdict_remaining_seconds = VERDICT_SECONDS
+        room._bots.end_meeting()
         return eliminated_id
+
+    def tick_verdict(self, dt: float) -> None:
+        room = self._room
+        room.verdict_remaining_seconds = max(0.0, room.verdict_remaining_seconds - dt)
+        if room.verdict_remaining_seconds <= 0:
+            room.phase = Phase.PLAYING
+            room._check_win_conditions()  # the vote may have decided the round
 
     # --- meeting context snapshot (Tier 3.6) --------------------------------
 
     def snapshot_context(self, reporter_id: str | None, body: Body | None) -> None:
-        """Capture context for the meeting overlay. Hints, never proofs — list
+        """Capture context for the meeting overlay. Hints, never proofs - list
         of recent events, body location, reporter name, approximate death
         window. The client renders this verbatim."""
         room = self._room
@@ -344,9 +363,11 @@ class MeetingController:
         body: Body | None,
         consume_quota: bool,
     ) -> None:
-        """Shared transition: PLAYING -> MEETING. Resets task holds, cancels
-        all mini-games, snapshots discussion context. Used by emergency
-        meetings, body reports, and the Scrum-Master 'standup' ability."""
+        """Shared transition: PLAYING -> MEETING. Gathers the living in the war
+        room, makes all deaths public and removes the bodies, resets task
+        holds, cancels all mini-games, snapshots discussion context. Used by
+        emergency meetings, body reports, and the Scrum-Master 'standup'
+        ability."""
         room = self._room
         if consume_quota:
             room.players_with_meeting_left[caller_id] = False
@@ -355,14 +376,23 @@ class MeetingController:
         room.votes = {}
         room.meeting_title = title
         room.phase = Phase.MEETING
-        # Cancel ongoing task holds — frozen during meeting.
+        # Cancel ongoing task holds - frozen during meeting.
         for task in room.tasks.values():
             task.per_player_progress = {}
             if task.status == "in_progress":
                 task.status = "available"
-        # Tier 3.1: end any active mini-games — modals snap shut as players
+        # Tier 3.1: end any active mini-games - modals snap shut as players
         # are pulled into the meeting overlay.
         room._mini_games.cancel_all("meeting_started")
+        room.known_dead.update(p.id for p in room.players.values() if not p.is_alive)
+        room._tasks_ctl.credit_hidden_work()
+        room.bodies.clear()
+        room.social.reset_signals()
+        living = [p for p in room.players.values() if p.is_alive]
+        circle = room.layout.meeting_positions(len(living))
+        for player, (x, y) in zip(living, circle, strict=True):
+            player.x, player.y = x, y
+            player.input_state = InputState()
         # Tier 3.6: meeting context snapshot.
         self.snapshot_context(reporter_id=caller_id, body=body)
 

@@ -58,7 +58,7 @@ def test_release_team_cannot_trigger():
 
 
 def test_chaos_must_stand_at_themed_object_to_trigger():
-    """Tier 2.7 rework: sabotages from anywhere are forbidden — chaos has to
+    """Tier 2.7 rework: sabotages from anywhere are forbidden - chaos has to
     walk to the matching themed object first (CI console for ci_cd_red etc.).
     """
     room, chaos_id, _ = _room_with_roles()
@@ -80,7 +80,7 @@ def test_chaos_at_wrong_object_type_cannot_trigger():
 
 
 def test_chaos_can_trigger_when_inside_object_radius():
-    """Walk to the CI console — allowed."""
+    """Walk to the CI console - allowed."""
     from app.game.tasks import SABOTAGE_OBJECT_INTERACTION_RADIUS
 
     room, chaos_id, _ = _room_with_roles()
@@ -223,6 +223,7 @@ def test_public_state_exposes_sabotages_and_tasks():
         "flaky_tests",
         "lights_out",
         "comms_outage",
+        "prod_meltdown",
     }
     ci_cd = next(s for s in state["sabotages"] if s["id"] == "ci_cd_red")
     assert ci_cd["cooldownRemaining"] > 0

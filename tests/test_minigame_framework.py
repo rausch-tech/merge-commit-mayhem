@@ -1,4 +1,4 @@
-"""Tier 3.1 — generic mini-game framework lifecycle tests.
+"""Tier 3.1: generic mini-game framework lifecycle tests.
 
 These tests exercise GameRoom-level branching (task with mini_game vs.
 without), cancel paths (task_hold_stop, take-down, meeting, disconnect,
@@ -11,6 +11,7 @@ import random
 import pytest
 
 from app.game.game_room import GameRoom, GameRoomError, MiniGameSession
+from tests.conftest import place, ready_takedowns, war_room_spot
 
 
 def _room_with_roles() -> tuple[GameRoom, str, str]:
@@ -19,6 +20,7 @@ def _room_with_roles() -> tuple[GameRoom, str, str]:
         room.add_player(n)
     host = next(iter(room.players))
     room.start(requesting_player_id=host, rng=random.Random(0))
+    ready_takedowns(room)
     chaos_id = next(p.id for p in room.players.values() if p.team == "chaos_agents")
     dev_id = next(p.id for p in room.players.values() if p.team == "release_team")
     return room, chaos_id, dev_id
@@ -91,6 +93,7 @@ def test_takedown_cancels_victims_mini_game():
     chaos = room.players[chaos_id]
     dev = room.players[dev_id]
     chaos.x, chaos.y = dev.x, dev.y
+    ready_takedowns(room)
     room.apply_takedown(chaos_id, dev_id)
     assert dev_id not in room.active_mini_games
     events = room.drain_pending_mini_game_events()
@@ -105,8 +108,7 @@ def test_meeting_cancels_all_mini_games():
     room.drain_pending_mini_game_events()
     # Force a meeting via War-Room teleport on another player.
     caller = next(p for p in room.players.values() if p.id != dev_id and p.is_alive)
-    # War-Room center: bounds (1600..3200, 1600..3200) in default.json.
-    caller.x, caller.y = 2400.0, 2400.0
+    place(caller, war_room_spot(room))
     room.call_emergency_meeting(caller.id, rng=random.Random(0))
     assert dev_id not in room.active_mini_games
     events = room.drain_pending_mini_game_events()

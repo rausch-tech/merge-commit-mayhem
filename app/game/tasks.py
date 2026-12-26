@@ -6,19 +6,22 @@ Map-JSON (taskAnchors) und werden bei GameRoom-Init eingesetzt.
 from dataclasses import dataclass
 from typing import Final
 
+from app.game.balance import TASK_RESPAWN_COOLDOWN as TASK_RESPAWN_COOLDOWN
+
 # Global gameplay constants (single source of truth -- also reused by game_room).
-TASK_INTERACTION_RADIUS: Final[float] = 40.0  # px around task center where E works
-TASK_RESPAWN_COOLDOWN: Final[float] = 8.0  # s until a completed task becomes available again
-SABOTAGE_PANEL_INTERACTION_RADIUS: Final[float] = 50.0  # Tier 2.4: repair-panel reach
-VENT_INTERACTION_RADIUS: Final[float] = 50.0  # Tier 2.3: chaos-only vent reach
-SABOTAGE_OBJECT_INTERACTION_RADIUS: Final[float] = 60.0  # Tier 2.7: chaos at themed objects
+# Reach values are a bit more generous than the clients' prompts (40 to 60 px),
+# so an action never fails just because of latency.
+TASK_INTERACTION_RADIUS: Final[float] = 70.0  # px around the task spot where E works
+SABOTAGE_PANEL_INTERACTION_RADIUS: Final[float] = 70.0  # Tier 2.4: repair-panel reach
+VENT_INTERACTION_RADIUS: Final[float] = 70.0  # Tier 2.3: chaos-only vent reach
+SABOTAGE_OBJECT_INTERACTION_RADIUS: Final[float] = 70.0  # Tier 2.7: chaos at themed objects
 
 
 @dataclass(frozen=True)
 class TaskDefinition:
     id: str
     title: str
-    room: str  # display label only, e.g. "open_space"
+    room: str  # where it belongs; the wire carries the actual room of the map
     required_seconds: float
     release_progress_reward: int = 0
     pipeline_stability_reward: int = 0
@@ -62,7 +65,7 @@ TASK_DEFINITIONS: Final[list[TaskDefinition]] = [
     ),
     TaskDefinition(
         id="refill_coffee",
-        title="Kaffee auffuellen",
+        title="Kaffee auffüllen",
         room="kitchen",
         required_seconds=4.0,
         coffee_level_set=100,

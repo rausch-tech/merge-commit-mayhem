@@ -1,4 +1,4 @@
-"""Tier 3.5 — Mini-Game „Logs analysieren".
+"""Tier 3.5: Mini-Game „Logs analysieren".
 
 Mechanik (Multi-Select-by-Criterion): Acht Log-Zeilen in zufaelliger
 Reihenfolge mit gemischtem Severity-Level (drei `error`, zwei `warn`, drei
@@ -29,7 +29,7 @@ _ERROR_TEMPLATES: list[str] = [
 
 _WARN_TEMPLATES: list[str] = [
     "Slow query: SELECT * FROM events took 2.4s (limit 1.5s)",
-    "Deprecated API call from client v1.7 — switch to v2",
+    "Deprecated API call from client v1.7, switch to v2",
     "Retry attempt 3/5 for upstream service billing-svc",
     "Disk usage at 85% on /var (alert above 90%)",
     "TLS certificate for *.internal renews in 14 days",

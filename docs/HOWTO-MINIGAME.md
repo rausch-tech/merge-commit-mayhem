@@ -11,7 +11,7 @@ Step-by-step für ein neues Mini-Game. Das Spiel hat aktuell 8 Mechanik-Patterns
 Neue Datei `<task_id>_<mechanik>.py`, z.B. `app/game/minigames/diff_review.py` (für `review_pr`):
 
 ```python
-"""Mini-Game für review_pr — Spot-the-Bug.
+"""Mini-Game für review_pr - Spot-the-Bug.
 
 Mechanik: 5–8 Code-Zeilen, 2 problematische sind dabei. Spieler muss
 beide markieren, danach 'submit'. Falsche Markierung = Soft-Reset.
@@ -71,7 +71,7 @@ class DiffReview(MiniGamePlugin):
 
     def public_view(self, state: dict) -> dict:
         return {
-            # Wichtig: ``is_bug`` NICHT raussenden — sonst sieht der Client
+            # Wichtig: ``is_bug`` NICHT raussenden - sonst sieht der Client
             # die Lösung und kann automatisch "submit"-en.
             "lines": [
                 {"id": line["id"], "text": line["text"], "marked": line["marked"]}
@@ -134,7 +134,7 @@ export const DiffReviewPlugin = {
 };
 ```
 
-In `static/minigames/registry.js` registrieren — die Modal-UI lädt automatisch das passende Plugin anhand der `mini_game_id` im `mini_game_started`-Frame.
+In `static/minigames/registry.js` registrieren - die Modal-UI lädt automatisch das passende Plugin anhand der `mini_game_id` im `mini_game_started`-Frame.
 
 > **Frontend ≠ Source of Truth.** Es darf optimistisch rendern, aber bei `mini_game_state` (Server-Echo) muss es den Server-View nehmen, nicht den eigenen lokalen.
 
@@ -163,13 +163,13 @@ def test_diff_review_soft_resets_on_wrong_submit():
     assert all(not line["marked"] for line in state["lines"])
 ```
 
-Bonus: `tests/test_minigame_concurrency.py` testet das Lifecycle-Framework (start, input, complete, cancel) und ist bereits generisch — du musst dort nichts ergänzen.
+Bonus: `tests/test_minigame_concurrency.py` testet das Lifecycle-Framework (start, input, complete, cancel) und ist bereits generisch - du musst dort nichts ergänzen.
 
 ## 6. Spec-Validation
 
-**Reward**: Mini-Game-Completion löst `room._tasks_ctl.apply_reward(definition, completed_by=player_id)` aus. Reward-Werte stehen in der `TaskDefinition` (z.B. `release_progress_reward=8`). Du musst keinen Reward-Code im Plugin schreiben.
+**Reward**: Mini-Game-Completion löst `room._tasks_ctl.finish(player_id, task)` aus. Reward-Werte stehen in der `TaskDefinition` (z.B. `release_progress_reward=8`). Der Release-Fortschritt fällt ab vier Release-Spielern kleiner aus (`release_gain`), zeig im Client also keinen festen Wert an. Du musst keinen Reward-Code im Plugin schreiben.
 
-**Cooldown**: Auch das ist generisch — `TASK_RESPAWN_COOLDOWN` (8s) gilt nach jeder Completion.
+**Cooldown**: Auch das ist generisch - `TASK_RESPAWN_COOLDOWN` (20 s, `app/game/balance.py`) gilt nach jeder Completion.
 
 **Cancel-Verhalten**: Mini-Games werden gecancelt bei Disconnect, Take-Down, Meeting-Start, Round-End. Du musst nichts dafür tun, das Framework ruft `cancel_all`/`cancel` an den richtigen Punkten.
 
@@ -190,6 +190,6 @@ Bonus: `tests/test_minigame_concurrency.py` testet das Lifecycle-Framework (star
 ## Anti-Patterns (don't)
 
 - **`public_view` mit Lösung.** Wenn Client die richtige Antwort sehen kann, ist das Mini-Game wertlos. Server-State darf reicher sein als `public_view`.
-- **Plugin liest/schreibt `room.<feld>`.** Plugins sind pure — sie kennen keinen `GameRoom`. Reward + Cooldown laufen über das Framework.
+- **Plugin liest/schreibt `room.<feld>`.** Plugins sind pure - sie kennen keinen `GameRoom`. Reward + Cooldown laufen über das Framework.
 - **Aktion-Input ungeprüft.** `handle_input` muss jeden falschen `action`-String und jeden malformed `params` mit `MiniGamePluginError` ablehnen, sonst kann der Client das Plugin abschießen.
-- **Animationen in `init_state`.** State muss JSON-serialisierbar bleiben — keine Funktionen, keine Objekt-Referenzen, nur Dicts/Lists/Skalare.
+- **Animationen in `init_state`.** State muss JSON-serialisierbar bleiben - keine Funktionen, keine Objekt-Referenzen, nur Dicts/Lists/Skalare.

@@ -1,4 +1,4 @@
-"""Tier 3.6 — Mini-Game „Scope reduzieren / Sprint-Trim".
+"""Tier 3.6 - Mini-Game „Scope reduzieren / Sprint-Trim".
 
 Mechanik (Subset-Selection unter Constraint): Sechs Tickets im Sprint, jedes
 mit Story-Points; Gesamtsumme uebersteigt das Sprint-Budget. Spieler entfernt
@@ -87,11 +87,11 @@ class SprintTrim(MiniGamePlugin):
                 code="UNKNOWN_TICKET", message=f"Unknown ticket_id {ticket_id!r}."
             )
         if ticket["priority"]:
-            # Soft reset — touching priority drops every removal.
+            # Soft reset - touching priority drops every removal.
             for t in state["tickets"]:
                 t["removed"] = False
             return state
-        # Toggle removal — re-tap unremoves it (restores the ticket to sprint).
+        # Toggle removal - re-tap unremoves it (restores the ticket to sprint).
         ticket["removed"] = not ticket["removed"]
         return state
 

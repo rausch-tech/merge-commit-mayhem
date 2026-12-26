@@ -1,4 +1,4 @@
-// MCM Map-Editor — main module.
+// MCM Map-Editor - main module.
 //
 // Wires up:
 //   - the in-memory map model (editor-state.js)
@@ -6,8 +6,9 @@
 //   - canvas rendering (zoom-to-fit) and props sidebar
 //   - file I/O (new / load JSON / download JSON)
 //
-// This page is fully standalone — it must NOT import any game modules.
+// This page is fully standalone - it must NOT import any game modules.
 
+import { putMap, requestErrorText } from "./save-error.js";
 import {
   blankMap,
   deserializeMap,
@@ -21,10 +22,10 @@ import {
   KIND_CATEGORIES,
   initKindsCatalogue,
 } from "/static/editor/editor-kinds.js";
-import { renderKindThumbnail } from "/static/editor/editor-kind-thumbnails.js";
 import { snap, TOOLS } from "/static/editor/editor-tools.js";
-// 3D-Preview is loaded lazily so a CDN-blocked dev environment still gets
-// a working 2D editor. Errors are shown in the preview status bar.
+// The 3D preview and the thumbnails need three.js from a third party. They are
+// imported only after the visitor switched the preview on. Errors are shown in
+// the preview status bar.
 let MapPreview3D = null;
 
 // --- Auto-save (localStorage) ----------------------------------------------
@@ -51,7 +52,7 @@ function scheduleAutosave() {
       };
       localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(payload));
     } catch {
-      // localStorage might be full or unavailable (private browsing) —
+      // localStorage might be full or unavailable (private browsing) -
       // soft-fail; designer still has Strg+S as the real save path.
     }
   }, AUTOSAVE_DEBOUNCE_MS);
@@ -200,7 +201,7 @@ function setTool(name) {
   state.toolInstance = new ToolClass();
   // Switching tools clears any in-progress drag, but not the current selection.
   if (name !== "object") {
-    // Pending kind is only meaningful for the Object tool — clear it so the
+    // Pending kind is only meaningful for the Object tool - clear it so the
     // library highlight goes away when the user picks a different tool.
     state.pendingKind = null;
     renderKindPending();
@@ -396,9 +397,12 @@ function syncPreview3D() {
 function setPreview3DEnabled(on) {
   if (!dom.editorMain) return;
   dom.editorMain.classList.toggle("preview-off", !on);
+  fitCanvas(); // the canvas column changes its width
   if (on) {
     ensurePreview3D().then((preview) => {
-      if (preview) syncPreview3D();
+      if (!preview) return;
+      syncPreview3D();
+      loadKindThumbnails();
     });
   }
 }
@@ -478,7 +482,7 @@ function render() {
       ctx2d.fillText(t.taskId, t.x + 22, t.y + 4);
     }
 
-  // Map objects (Tier 4 props — drawn as bounding-box rectangles with kind
+  // Map objects (Tier 4 props - drawn as bounding-box rectangles with kind
   // label so the editor matches the in-game placeholder render).
   if (state.layers.objects && Array.isArray(state.map.mapObjects)) {
     for (let i = 0; i < state.map.mapObjects.length; i++) {
@@ -500,7 +504,7 @@ function render() {
     }
   }
 
-  // Sabotage panels (Tier 2.4 — repair points). Read-only marker for now;
+  // Sabotage panels (Tier 2.4 - repair points). Read-only marker for now;
   // no edit tool yet, but at least visible so the data isn't invisible
   // when authoring a map.
   if (state.layers.panels && Array.isArray(state.map.sabotagePanels)) {
@@ -522,7 +526,7 @@ function render() {
     }
   }
 
-  // Vents (Tier 2.3 — chaos teleport). Read-only diamond marker plus
+  // Vents (Tier 2.3 - chaos teleport). Read-only diamond marker plus
   // dotted lines to connected destinations, so the network is visible.
   if (state.layers.vents && Array.isArray(state.map.vents)) {
     const ventById = new Map(state.map.vents.map((v) => [v.id, v]));
@@ -605,7 +609,7 @@ function drawGrid() {
 }
 
 // Slice-3: walls auto-derived from room edges (no more wallLines).
-// Mirrors render.js:computeWallsClient — keep in sync with the server's
+// Mirrors render.js:computeWallsClient - keep in sync with the server's
 // app/game/game_map.compute_walls.
 
 function _intervalSubtract(start, end, cutouts) {
@@ -705,7 +709,7 @@ function drawDoors() {
     if (!edge) continue;
     const half = Math.floor((d.width || 240) / 2);
     if (edge.axis === "x") {
-      // Vertical edge — door is a horizontal gap on x=edge.position.
+      // Vertical edge - door is a horizontal gap on x=edge.position.
       ctx2d.fillStyle = "#facc15";
       ctx2d.fillRect(edge.position - 8, d.position - half, 16, half * 2);
       ctx2d.strokeStyle = "#a16207";
@@ -858,7 +862,7 @@ const TOOL_HOTKEYS = {
 
 window.addEventListener("keydown", (e) => {
   if (e.key === "Shift") state.shiftHeld = true;
-  // Most shortcuts must NOT fire while a form field is focused — typing
+  // Most shortcuts must NOT fire while a form field is focused - typing
   // "z" in the map-name input would trigger undo otherwise.
   const inField =
     document.activeElement &&
@@ -887,7 +891,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
-    e.preventDefault(); // even when in field — save is a global shortcut
+    e.preventDefault(); // even when in field - save is a global shortcut
     triggerDownload();
     return;
   }
@@ -897,7 +901,7 @@ window.addEventListener("keydown", (e) => {
     duplicateSelection();
     return;
   }
-  // Tool hotkeys — bare letter, no modifier.
+  // Tool hotkeys - bare letter, no modifier.
   if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     if (inField) return;
     const tool = TOOL_HOTKEYS[e.key.toLowerCase()];
@@ -961,7 +965,7 @@ function duplicateSelection() {
       o.id,
       (state.map.mapObjects || []).map((x) => x.id)
     );
-    // Drop task / sabotage bindings on the clone — those are 1-per-map
+    // Drop task / sabotage bindings on the clone - those are 1-per-map
     // and would silently break the server-side task assignment if
     // duplicated. Designers can re-bind via the props sidebar.
     const clone = {
@@ -1001,7 +1005,7 @@ function deleteSelection() {
   if (sel.kind === "room") {
     const removed = state.map.rooms.splice(sel.index, 1)[0];
     if (removed && state.map.warRoomId === removed.id) state.map.warRoomId = "";
-    // Drop any doors that referenced the removed room — they have nowhere
+    // Drop any doors that referenced the removed room - they have nowhere
     // to live anymore. Slice-4 will offer a UI to keep them attached when
     // the user drags an adjacent edge instead.
     if (removed) {
@@ -1361,7 +1365,7 @@ function renderDoorProps(i) {
   const d = state.map.doors?.[i];
   if (!d) return;
   const root = dom.propsContent;
-  // Read-only room labels — door reassignment isn't allowed via the props
+  // Read-only room labels - door reassignment isn't allowed via the props
   // sidebar. To "move" a door to a different shared edge, delete it and
   // re-create it with the door tool. Shows the labels so the user can see
   // which two rooms are connected.
@@ -1415,7 +1419,7 @@ function renderDoorProps(i) {
       "number"
     )
   );
-  // doorKind is a Godot scene key — kept simple as a select with the
+  // doorKind is a Godot scene key - kept simple as a select with the
   // currently-supported values from docs/maps.md.
   const kindWrap = document.createElement("label");
   kindWrap.textContent = "Tür-Typ (Godot)";
@@ -1519,7 +1523,7 @@ function triggerDownload() {
   setTimeout(() => URL.revokeObjectURL(url), 0);
   state.dirty = false;
   dom.dirtyFlag.classList.add("hidden");
-  // After explicit save the autosave is the same data — drop it so the
+  // After explicit save the autosave is the same data - drop it so the
   // next boot doesn't ask "restore?" with redundant content.
   clearAutosave();
 }
@@ -1534,7 +1538,7 @@ window.addEventListener("beforeunload", (e) => {
 // --- Kind library ----------------------------------------------------------
 //
 // Build a sidebar palette of all known MapObject kinds, grouped by category.
-// Clicking a tile activates the Object tool with that kind pre-filled — no
+// Clicking a tile activates the Object tool with that kind pre-filled - no
 // more typing kind names into a prompt. The tile palette uses the same fill
 // color as the in-game placeholder so the editor visually matches the
 // browser render.
@@ -1557,22 +1561,13 @@ function renderKindLibrary() {
       btn.type = "button";
       btn.className = "kind-tile";
       btn.dataset.kind = entry.kind;
-      btn.title = `${entry.kind} — ${entry.width}×${entry.height}${
+      btn.title = `${entry.kind} - ${entry.width}×${entry.height}${
         entry.blocksMovement ? " (blockt)" : ""
       }`;
       const swatch = document.createElement("div");
       swatch.className = "kind-tile-swatch";
       swatch.style.backgroundColor = entry.fill;
       btn.appendChild(swatch);
-      if (entry.godotAsset) {
-        // Color-Swatch bleibt sichtbar bis das Thumbnail fertig ist; bei
-        // Fehler (Netzwerk, GLTF-Parse) bleibt er fuer immer als Fallback.
-        renderKindThumbnail(entry.godotAsset).then((dataUrl) => {
-          if (!dataUrl) return;
-          swatch.style.backgroundImage = `url(${dataUrl})`;
-          swatch.classList.add("kind-tile-swatch--thumb");
-        });
-      }
       const name = document.createElement("div");
       name.className = "kind-tile-name";
       name.textContent = entry.kind;
@@ -1586,6 +1581,25 @@ function renderKindLibrary() {
     }
     section.appendChild(grid);
     root.appendChild(section);
+  }
+}
+
+/** Replaces the colour swatches by rendered meshes, once. A kind that fails to
+ * load keeps its swatch. */
+let thumbnailsRequested = false;
+async function loadKindThumbnails() {
+  if (thumbnailsRequested) return;
+  thumbnailsRequested = true;
+  const { renderKindThumbnail } = await import("/static/editor/editor-kind-thumbnails.js");
+  for (const tile of dom.kindLibrary?.querySelectorAll(".kind-tile") || []) {
+    const asset = KIND_BY_NAME.get(tile.dataset.kind)?.godotAsset;
+    if (!asset) continue;
+    renderKindThumbnail(asset).then((dataUrl) => {
+      if (!dataUrl) return;
+      const swatch = tile.querySelector(".kind-tile-swatch");
+      swatch.style.backgroundImage = `url(${dataUrl})`;
+      swatch.classList.add("kind-tile-swatch--thumb");
+    });
   }
 }
 
@@ -1699,7 +1713,7 @@ function refreshValidationStrip() {
   dom.validationStrip.classList.remove("ok");
   dom.validationStrip.classList.remove("empty");
   const summary =
-    warnings.length === 1 ? warnings[0] : `${warnings.length} Warnungen — ${warnings[0]}`;
+    warnings.length === 1 ? warnings[0] : `${warnings.length} Warnungen - ${warnings[0]}`;
   dom.validationStrip.textContent = summary;
   dom.validationStrip.title = warnings.join("\n");
 }
@@ -1708,7 +1722,7 @@ function refreshValidationStrip() {
 //
 // Designers should be able to push the current map straight into the live
 // registry so a host picks it up in the lobby without a download/commit/
-// deploy round-trip. Save is **ephemeral** — the maps/ directory belongs
+// deploy round-trip. Save is **ephemeral** - the maps/ directory belongs
 // to the deployed snapshot and gets overwritten on the next deploy. So a
 // "saved on server" map still needs its JSON downloaded + committed for
 // permanence. The "JSON herunterladen" button stays the source of truth
@@ -1728,7 +1742,7 @@ let cachedServerMaps = []; // [{ id, name }]
 
 async function fetchServerMaps() {
   const r = await fetch("/api/maps");
-  if (!r.ok) throw new Error(`GET /api/maps → ${r.status}`);
+  if (!r.ok) throw new Error(`Der Server antwortet mit Fehler ${r.status}.`);
   const data = await r.json();
   cachedServerMaps = Array.isArray(data.maps) ? data.maps : [];
   return cachedServerMaps;
@@ -1737,19 +1751,6 @@ async function fetchServerMaps() {
 async function fetchServerMap(mapId) {
   const r = await fetch("/api/maps/" + encodeURIComponent(mapId));
   if (!r.ok) throw new Error(`GET /api/maps/${mapId} → ${r.status}`);
-  return await r.json();
-}
-
-async function putServerMap(mapId, payload) {
-  const r = await fetch("/api/maps/" + encodeURIComponent(mapId), {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (!r.ok) {
-    const err = await r.json().catch(() => ({ detail: r.statusText }));
-    throw new Error(typeof err.detail === "string" ? err.detail : r.statusText);
-  }
   return await r.json();
 }
 
@@ -1765,7 +1766,7 @@ async function onSaveToServer() {
   try {
     await fetchServerMaps();
   } catch (err) {
-    flashStatus("Server nicht erreichbar: " + err.message, true);
+    flashStatus(requestErrorText(err), true);
     return;
   }
   const exists = cachedServerMaps.some((m) => m.id === mapId);
@@ -1783,32 +1784,39 @@ async function onSaveToServer() {
     return;
   }
   try {
-    const result = await putServerMap(mapId, payload);
+    const result = await putMap(mapId, payload);
     state.dirty = false;
     dom.dirtyFlag.classList.add("hidden");
     clearAutosave();
     flashStatus(`In Spiel gespeichert: ${result.id} (${result.name})`);
     fetchServerMaps().catch(() => {});
   } catch (err) {
-    flashStatus("Speichern fehlgeschlagen: " + err.message, true);
+    flashStatus(requestErrorText(err), true);
   }
 }
 
 async function onLoadFromServerOpen() {
   if (!dom.serverLoadModal) return;
   dom.serverLoadModal.classList.remove("hidden");
-  dom.serverLoadList.innerHTML = '<p class="server-load-empty">Lade…</p>';
+  showServerLoadNote("Lade…");
   try {
     const maps = await fetchServerMaps();
     renderServerLoadList(maps);
   } catch (err) {
-    dom.serverLoadList.innerHTML = `<p class="server-load-empty">Server nicht erreichbar: ${err.message}</p>`;
+    showServerLoadNote(requestErrorText(err));
   }
+}
+
+function showServerLoadNote(text) {
+  const p = document.createElement("p");
+  p.className = "server-load-empty";
+  p.textContent = text;
+  dom.serverLoadList.replaceChildren(p);
 }
 
 function renderServerLoadList(maps) {
   if (!maps.length) {
-    dom.serverLoadList.innerHTML = '<p class="server-load-empty">Keine Karten auf dem Server.</p>';
+    showServerLoadNote("Keine Karten auf dem Server.");
     return;
   }
   const frag = document.createDocumentFragment();
@@ -1877,6 +1885,8 @@ function flashStatus(message, isError = false) {
   dom.statusFlash.textContent = message;
   dom.statusFlash.classList.remove("hidden", "fading");
   dom.statusFlash.classList.toggle("error", !!isError);
+  // Errors stay until clicked away or replaced; they are longer and need action.
+  if (isError) return;
   flashTimer = window.setTimeout(() => {
     dom.statusFlash.classList.add("fading");
     flashTimer = window.setTimeout(() => {
@@ -1886,6 +1896,7 @@ function flashStatus(message, isError = false) {
   }, 3500);
 }
 
+dom.statusFlash?.addEventListener("click", () => dom.statusFlash.classList.add("hidden"));
 dom.btnSaveServer?.addEventListener("click", onSaveToServer);
 dom.btnLoadServer?.addEventListener("click", onLoadFromServerOpen);
 dom.serverLoadClose?.addEventListener("click", closeServerLoadModal);
@@ -1908,7 +1919,7 @@ window.addEventListener("keydown", (e) => {
 // reads KIND_CATALOGUE / KIND_BY_NAME / KIND_CATEGORIES (palette,
 // validation, props sidebar) runs AFTER the init resolves so the
 // catalogue is populated. On fetch failure we still bring the editor
-// up — palette will be empty, designer sees the toast, fixes deploy.
+// up - palette will be empty, designer sees the toast, fixes deploy.
 
 (async () => {
   try {
@@ -1916,9 +1927,9 @@ window.addEventListener("keydown", (e) => {
   } catch (err) {
     flashStatus(`Kind-Catalogue nicht geladen: ${err.message}`, true);
   }
-  // Auto-save restore prompt — only when there's a recent backup AND the
+  // Auto-save restore prompt - only when there's a recent backup AND the
   // editor is starting on the blank default. If we get here mid-edit
-  // (shouldn't happen — boot runs once), the user is in the editor and
+  // (shouldn't happen - boot runs once), the user is in the editor and
   // the prompt would be jarring.
   const backup = readRecentAutosave();
   if (backup) {
@@ -1951,9 +1962,4 @@ window.addEventListener("keydown", (e) => {
   refreshValidationStrip();
   refreshUndoButtons();
   fitCanvas();
-  // 3D preview is on by default (toggle is checked in HTML). Lazy-load + first
-  // render fires once the module resolves.
-  if (dom.toggle3DPreview?.checked) {
-    setPreview3DEnabled(true);
-  }
 })();

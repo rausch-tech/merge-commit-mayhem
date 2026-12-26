@@ -1,4 +1,4 @@
-"""Tier 3.1 — Plugin registry.
+"""Tier 3.1 - Plugin registry.
 
 A new mini-game plugin is registered by adding an entry here. The id must
 match ``MiniGamePlugin.id`` and the value used in TaskDefinition.mini_game.

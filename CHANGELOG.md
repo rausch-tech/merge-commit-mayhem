@@ -7,6 +7,55 @@ aktuellen Repo-Stand verbinden sollte. Format lose an
 
 ## [Unreleased]
 
+### Version 2: Prod ist Lava (Dezember 2026)
+
+Noch nicht öffentlich erreichbar: Der Umzug auf den neuen Host steht aus.
+
+#### Added
+
+- **Sicht:** Jeder sieht nur, was in seinem Umkreis liegt und nicht hinter einer Wand. Der Server filtert pro Empfänger, neue Liste `roster` für Namen und öffentlich bekannten Status
+- **Kernschmelze** (`prod_meltdown`): 60 s Countdown, zwei Hotfix-Punkte gleichzeitig halten, Raum für Raum läuft Lava ins Büro
+- **Bots für beide Teams:** Release-Bots reparieren und melden, Chaos-Bots täuschen, sabotieren und schalten aus. Sie merken sich, wen sie wo gesehen haben, schreiben im Meeting und stimmen danach ab
+- **Chaos-Agenten kennen sich:** `private_state.chaosMates`, sichtbar auf Rollenkarte, in der Abstimmung und am Namensschild
+- **Chat** in Lobby, Meeting, unter Geistern und nach der Runde, dazu sechs Emotes
+- **Solo-Schnellstart** und Einladungslink mit `?room=CODE`
+- **Godot-Client neu gebaut:** Büro über animierter Lava, Licht und Schatten, Nebel der Sicht, komplett neue Oberfläche, Musik und Sounds, Touch-Steuerung
+- **2D-Client neu gezeichnet:** Böden, Möbel, Minimap, Layout für Quer- und Hochformat. Landingpage und Regelseite neu geschrieben
+- `scripts/simulate_rounds.py` misst Dauer und Siegquoten über viele Bot-Runden
+- `GET /healthz`, `GET /api/rooms/new`, Limits für Räume, Namen und Nachrichtengröße
+
+#### Changed
+
+- Der Godot-Client ist der Hauptclient, der 2D-Client die leichte Variante
+- Standard-Map ist `office_complex`
+- `office_complex` und `datacenter` sind neu geschnitten: größer, je 13 Räume, große Hallen, Rundwege statt eines langen Flurs. Erzeugt mit `scripts/build_maps.py`
+- Sichtradius im Release-Team 700 px, Figuren kleiner, Kamera weiter weg
+- Drei Chaos-Agenten erst ab 11 Spielern (vorher ab 10)
+- Nach einer Abstimmung steht die Runde 5,5 s still, bis das Ergebnis gezeigt ist
+- Eigener Kaffee reicht rund 4 Minuten statt 70 Sekunden
+- Take-Down-Radius 64 px (vorher 40), nach Rundenstart und Meetings mindestens 15 s Pause
+- Erledigte Aufgaben sind 20 s gesperrt (vorher 8), der Fortschritt pro Aufgabe sinkt mit der Teamgröße
+- Deploy als Docker-Image über ghcr.io und Coolify, der EC2-Weg samt `scripts/deploy.sh` ist entfernt
+- Speichern aus dem Editor auf den Server nur noch mit `MCM_EDITOR_SAVE=1`
+
+#### Fixed
+
+- `game_state` verlor auf der Leitung mehrere Felder. Schächte, Licht aus, Reparatur-Panels und die Auswertung am Ende waren deshalb nie zu sehen
+- Der eigene Kaffee stand beim Release-Team immer auf 100
+- 5 von 8 Aufgaben waren auf der alten Standard-Map nicht erreichbar, die Map `small` stürzte beim Start ab
+- Ein langsamer Client bremst nicht mehr den Tick aller anderen
+- `scripts/godot-check.sh` meldet kaputte Skripte jetzt wirklich als Fehler
+- Wer kurz die Verbindung verliert, behält den Platz 30 s lang auch in der Lobby und nach der Runde. Nach einem Netzwechsel klappt das Zurückkommen sofort
+- Ohne Wunschrolle waren alle im Release-Team Developer, jetzt werden die Rollen verlost
+- Bots haben die Kernschmelze gelöst, bevor Lava floss. Sie reagieren später und lassen Menschen einen der beiden Hotfixes
+- Die Balance-Metriken enthielten nur die erste Runde jedes Raums
+
+#### Security
+
+- Viele schnelle Klicks in einer Lobby hielten alle Räume auf dem Server an. `lobby_state` ist jetzt gebremst und klein
+- Limits für laufende Runden und pro Adresse, ungenutzte Räume und Verbindungen werden geschlossen
+- `rejoin` verlangt ein geheimes `rejoinToken`. Vorher genügte die öffentliche Spieler-Id, um einen kurz getrennten Platz zu übernehmen
+
 ### Polish nach Public-Flip (2026-05-15)
 
 - README mit Cover-Hero, 5 Badges (CI, License, Python, Godot, Live-URL), Stack-Tabelle
@@ -16,14 +65,14 @@ aktuellen Repo-Stand verbinden sollte. Format lose an
 - Branch Protection auf `main` mit 6 required checks und PR-Workflow
 - 10 Dependabot-Bumps gemergt (actions/checkout, setup-node, download-/upload-artifact, setup-uv, cache, mypy 1→2, pytest-cov, hypothesis, happy-dom, vitest 2→4, pydantic 2.13.4)
 
-## [2026-05-15] — Public Release
+## [2026-05-15]: Public Release
 
 - Repository als public sichtbar unter https://github.com/rausch-tech/merge-commit-mayhem
 - `LICENSE` (MIT) + `ASSET_LICENSE.md` + `SECURITY.md` + `CODE_OF_CONDUCT.md` + `CONTRIBUTING.md`
 - Issue-Templates (Bug, Feature-Request), PR-Template, Dependabot-Config
 - Gitleaks-Scan über 271 Commits clean; dokumentierter False-Positive im diff_review Mini-Game
 
-## [Tier 4 — Godot-3D-Client] — 2026-04-28
+## [Tier 4: Godot-3D-Client] - 2026-04-28
 
 Vollständige Feature-Parität zum Browser-Client im Godot-3D-Client erreicht.
 Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
@@ -43,7 +92,7 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - **Auto-Reconnect:** `playerId`-Persist in `user://player.json` + REJOIN-Fallback bei WS-Disconnect (71ab9c4)
 - **Web-Export-Deploy:** GHA-Job `web-export` + EC2-Tarball-Integration, FastAPI mountet `/godot/` mit COOP/COEP-Headern (880bf7c)
 
-## [Tier 3.9 — AI-Integration] — 2026-04-28
+## [Tier 3.9: AI-Integration] - 2026-04-28
 
 ### Added
 
@@ -53,7 +102,7 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - Hard-3s-Timeout pro Call, automatic fallback wenn Provider abwesend oder langsam
 - Curated Bot-Namen (Bot-Promptly, Bot-Cursor-Sr., Bot-StackOverflow, Bot-Junior, …)
 
-## [Tier 3.8 — Map-Authoring-Toolchain] — 2026-04-27
+## [Tier 3.8: Map-Authoring-Toolchain] - 2026-04-27
 
 ### Added
 
@@ -66,7 +115,7 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - Prozedurale Floor-Texturen pro `floorMaterial`, Door-Frames als sichtbare Lintel-Geometrie
 - `docs/ASSET_SPEC.md` als Konventions-Dokument für die Asset-Pipeline
 
-## [Tier 3.7 — Endscreen-Story + Closing-Mini-Games + Metriken]
+## [Tier 3.7: Endscreen-Story + Closing-Mini-Games + Metriken]
 
 ### Added
 
@@ -75,16 +124,16 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - Restliche 3 Mini-Games: `diff_review` (Multi-Select-by-Criterion), `stability_balance` (Rotating-Correction), `release_notes` (Click-to-Cycle-Sort)
 - JSONL-Metrik-Export pro Tag (`MCM_METRICS_DIR`), `GET /api/metrics` Aggregations-Endpoint (PR #34)
 
-## [Tier 3.6 — Meeting-Kontext + AI-Flavor]
+## [Tier 3.6: Meeting-Kontext + AI-Flavor]
 
 ### Added
 
 - Meeting-Modal mit Context-Block (Reporter, Body+Room, RecentEvents-Snapshot)
 - `app/game/ai_flavor.py` mit LLM-styled Pools für Sabotage-Events, Repair, Body-Found, Vote-Kick, Last-Words
 - `voting_result.lastWords` Flavor-Line aus team-spezifischen Pools
-- **Sabotage-Object-Binding als Tier-2.7-rework** — dedizierte Console rausgeworfen, stattdessen jede Sabotage an Task-Anchor mit passendem `objectType` gebunden (Ambiguität für Beobachter)
+- **Sabotage-Object-Binding als Tier-2.7-rework**: dedizierte Console rausgeworfen, stattdessen jede Sabotage an Task-Anchor mit passendem `objectType` gebunden (Ambiguität für Beobachter)
 
-## [Tier 3.5 — Persona-Layer]
+## [Tier 3.5: Persona-Layer]
 
 ### Added
 
@@ -97,14 +146,14 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - Lobby-Rollen-Präferenz mit Singleton-Caps (best-effort respektiert)
 - Task-Speed-Multiplier serverseitig (Movement-Penalty nur bei niedrigem Coffee, Tests bleiben stabil)
 
-## [Tier 3 — Mini-Games (Task-Tiefe)]
+## [Tier 3: Mini-Games (Task-Tiefe)]
 
 ### Added
 
 - Mini-Game-Framework: Server-authoritative Plugin-Architektur (`app/game/minigames/`), WS-Messages (`mini_game_started`/`_input`/`_state`/`_completed`), Client-side pluggable Modal
 - 6 von 8 Tasks mit eigenen Mini-Games: Sequencing (test_suite_repair), Pairing (cable_pairing), Timing (coffee_pour), Filter (log_filter), Subset-by-Constraint (reduce_scope)
 
-## [Tier 2 — Among-Us-Features]
+## [Tier 2: Among-Us-Features]
 
 ### Added
 
@@ -114,9 +163,9 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - Lights-Sabotage mit radial-Vignette + Repair an Electrical Panel
 - Comms-Sabotage (Sidebar-blank + Sabotage-Buttons disabled) + Repair an Comms Panel
 - Spectator-Mode für eliminierte Spieler (frei beweglich, sehen andere Geister, helfen weiter mit Tasks aber kein Vote)
-- **Sabotage-Object-Binding** — jede Sabotage triggert nur in 60px-Reichweite eines Task-Anchors mit passendem `objectType`
+- **Sabotage-Object-Binding**: jede Sabotage triggert nur in 60px-Reichweite eines Task-Anchors mit passendem `objectType`
 
-## [Tier 1 — Core-Mechaniken komplettieren]
+## [Tier 1: Core-Mechaniken komplettieren]
 
 ### Added
 
@@ -130,7 +179,7 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - Multi-Map-Support mit Lobby-Dropdown
 - In-Game-ESC-Menü (Lobby verlassen, Runde beenden, Audio-Slider, Rolle/Tasks-Recap)
 
-## [Tier 0 — Foundation Cleanup]
+## [Tier 0: Foundation Cleanup]
 
 ### Added
 

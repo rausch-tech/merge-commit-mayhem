@@ -1,11 +1,12 @@
 # WebSocket Protocol
 
-Single Source of Truth fuer das Netzwerk-Protokoll zwischen MCM-Server und Clients. Browser- und Godot-Client sprechen exakt das gleiche Protokoll. Stand: 2026-04-28, nach Tier 3.9.2 (AI-NPCs) und 3.9.2.1 (LLM-Async-Fix).
+Single Source of Truth für das Netzwerk-Protokoll zwischen MCM-Server und Clients. Browser- und Godot-Client sprechen exakt das gleiche Protokoll. Stand: 2026-12-26, "Prod is Lava 2".
 
 **Endpoint:** `wss://<host>/ws` (live: `wss://prod-is-lava.dev/ws`)
 **Format:** UTF-8 JSON, ein Frame = eine Message.
-**Konvention:** Wire-Format ist **camelCase**. Server validiert mit Pydantic; unbekannte Typen oder fehlerhafte Payloads werfen `ValidationError` und der Server schickt einen `error`-Frame zurueck.
-**Authoritative source:** `app/protocol.py` (Pydantic-Modelle) plus `app/game/game_room.py::_public_state_base`. Wenn dieses Doc widerspricht, hat der Code recht — und dann ist dieses Doc zu aktualisieren.
+**Konvention:** Wire-Format ist **camelCase**. Server validiert mit Pydantic; unbekannte Typen oder fehlerhafte Payloads werfen `ValidationError` und der Server schickt einen `error`-Frame zurück.
+**Authoritative source:** `app/protocol.py` (Pydantic-Modelle) plus `app/game/game_room.py::_public_state_base` und `public_state_for` (Sichtfilter). Wenn dieses Doc widerspricht, hat der Code recht, und dann ist dieses Doc zu aktualisieren.
+**Architekturregel:** Der Server entscheidet, der Client zeigt an. Was ein Spieler nicht wissen darf, steht gar nicht erst im Frame.
 
 ---
 
@@ -20,7 +21,7 @@ Single Source of Truth fuer das Netzwerk-Protokoll zwischen MCM-Server und Clien
 }
 ```
 
-Beide Richtungen (Client→Server und Server→Client) verwenden diese Huelle.
+Beide Richtungen (Client→Server und Server→Client) verwenden diese Hülle.
 
 ---
 
@@ -35,7 +36,7 @@ Client                                                       Server
   |                                                            |
   | -- join_room(roomCode, playerName) -------------------->   |   (alternativ: rejoin)
   |                                                            |
-  | <-- room_joined(roomCode, playerId, isHost, map) ---------|
+  | <-- room_joined(roomCode, playerId, rejoinToken, map) ----|
   | <-- lobby_state(roomCode, players[], availableMaps[], ...)|   (broadcast)
   |                                                            |
   | -- select_map(mapId) [host only, optional] ------------>   |
@@ -45,29 +46,45 @@ Client                                                       Server
   |                                                            |
   | <-- private_role(role, team, description, availSabotages)-|   (privat pro Spieler)
   | <-- game_state(phase=playing, ...) ----------------------|   (jetzt 20 Hz)
-  | <-- private_state(takedownCooldownRemaining) ------------|   (privat, nur Chaos, jeder Tick)
+  | <-- private_state(coffeeEnergy, visionRadius, ...) ------|   (privat, an alle, jeder Tick)
   |                                                            |
   | -- player_input / task_hold_start / trigger_sabotage /     |
   |    repair_sabotage / use_vent / trigger_takedown /         |
-  |    report_body / mini_game_input ---------------------->   |
+  |    report_body / mini_game_input / send_emote -------->   |
   | <-- game_state .........................................|
   | <-- mini_game_started / mini_game_state / completed -----|   (privat, an Mini-Game-Spieler)
   |                                                            |
   | -- call_emergency_meeting [in War Room] -------------->    |
   | <-- game_state(phase=meeting, meeting=...) --------------|
+  | -- send_chat ----------------------------------------->    |
+  | <-- chat_message ----------------------------------------|
   | -- cast_vote / skip_vote ----------------------------->    |
+  | <-- game_state(phase=verdict, meeting=null, ...) --------|   (die Welt steht 5,5 s)
   | <-- voting_result(removedPlayerId, ...) ----------------|
-  | <-- game_state(phase=playing, ...) ----------------------|
+  | <-- game_state(phase=playing, ...) ----------------------|   (oder gleich phase=ended)
   |                                                            |
-  | (Win-Condition erfuellt)                                   |
+  | (Win-Condition erfüllt)                                   |
   | <-- game_state(phase=ended, ...) ------------------------|
   | <-- game_ended(winner, reason, players[]) ---------------|
   |                                                            |
   | -- return_to_lobby [host only] ---------------------->     |   (alternativ: leave_room jeder Spieler,
-  | <-- lobby_state .........................................|    abort_round host waehrend Runde)
+  | <-- lobby_state .........................................|    abort_round host während Runde)
 ```
 
-Disconnect-Verhalten: Server haelt die Spieler-ID 30 s offen (`RECONNECT_GRACE_SECONDS`). Client kann mit `rejoin(roomCode, playerId)` denselben Slot zurueckholen, sofern Phase weiterhin Existenz erlaubt (PLAYING / MEETING / ENDED). Nach Ablauf der Frist wird der Slot freigegeben und ein erneuter Join muss als neuer Spieler ueber `join_room` laufen.
+Disconnect-Verhalten: Server hält die Spieler-ID 30 s offen (`RECONNECT_GRACE_SECONDS`). Client kann mit `rejoin(roomCode, playerId, rejoinToken)` denselben Slot zurückholen, und zwar in jeder Phase, auch in der Lobby und nach der Runde. Nach Ablauf der Frist wird der Slot freigegeben und ein erneuter Join muss als neuer Spieler über `join_room` laufen.
+
+**Langsame Clients.** Jede Verbindung hat ihre eigene Sendewarteschlange. Kommt ein Client nicht hinterher, ersetzt der neueste `game_state`, `private_state` oder `lobby_state` den noch wartenden, er überspringt also Snapshots. Alle anderen Frames bleiben vollständig und in Reihenfolge. Nach 45 s ohne Abnahme oder mehr als 256 wartenden Frames trennt der Server.
+
+**Limits.** Ein Frame darf höchstens 8192 Zeichen haben (`MESSAGE_TOO_LARGE`), nur Text, kein Binary. Über 60 Nachrichten pro Sekunde (Burst 120) liest der Server langsamer, er trennt nicht. Dasselbe gilt ab 5 Lobby-Aktionen pro Sekunde (Burst 15; Beitreten, Verlassen, Map, Rolle, Bots, Start) und ab 10 pro Sekunde von einer Adresse zusammen.
+
+**Close-Codes des Servers.** Vor jedem kommt ein passender `error`-Frame.
+
+| Code | `error.code`           | Bedeutung                                                                                                                            |
+| ---- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 4001 | `SEAT_TAKEN_OVER`      | Eine neue Verbindung hat den Platz per `rejoin` übernommen. **Nicht selbst neu verbinden**, sonst nehmen sich zwei Tabs den Platz ab |
+| 4002 | `ROOM_CLOSED`          | 30 Minuten lang keine Aktion in Lobby oder Endscreen, der Raum ist weg                                                               |
+| 4003 | `TOO_MANY_CONNECTIONS` | Mehr als 60 Verbindungen von einer Adresse (`MCM_MAX_SOCKETS_PER_ADDRESS`)                                                           |
+| 4004 | `IDLE`                 | Verbindung war 10 Minuten lang in keinem Raum                                                                                        |
 
 ---
 
@@ -75,21 +92,25 @@ Disconnect-Verhalten: Server haelt die Spieler-ID 30 s offen (`RECONNECT_GRACE_S
 
 ```text
 LOBBY --(host: start_game)--> PLAYING --(call_emergency_meeting | report_body)--> MEETING
-  ^                              |                                                   |
-  |                              | (win condition)                                   | (timer 0
-  |                              v                                                   |  oder alle
-  |                            ENDED  <----------------------------------------------|  voted)
+  ^                              |     ^                                             |
+  |              (win condition) |     |                                             | (timer 0 oder
+  |                              |     +--- (nach 5,5 s) --- VERDICT <---------------+  alle voted)
+  |                              v                             |
+  |                            ENDED  <--- (Stimme entscheidet)+
   |                              |
   |                              | (host: return_to_lobby ODER abort_round)
   +------------------------------+
 ```
 
-| Phase     | Server-Tick                                         | Erlaubte Inputs                                                                                                                                                                                                                                    |
-| --------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LOBBY`   | inaktiv                                             | `join_room`, `rejoin`, `select_map` (Host), `start_game` (Host), `leave_room`                                                                                                                                                                      |
-| `PLAYING` | 20 Hz: Movement, Tasks, Sabotagen, Timer, Win-Check | `player_input`, `task_hold_start`, `task_hold_stop`, `trigger_sabotage` (Chaos), `repair_sabotage`, `use_vent` (Chaos), `trigger_takedown` (Chaos), `report_body`, `call_emergency_meeting`, `mini_game_input`, `abort_round` (Host), `leave_room` |
-| `MEETING` | 20 Hz: Meeting-Timer + Auto-Resolve                 | `cast_vote`, `skip_vote` (lebende Spieler), `abort_round` (Host), `leave_room`                                                                                                                                                                     |
-| `ENDED`   | inaktiv                                             | `return_to_lobby` (Host), `leave_room`                                                                                                                                                                                                             |
+| Phase     | Server-Tick                                         | Erlaubte Inputs                                                                                                                                                                                                                                                                                            |
+| --------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LOBBY`   | inaktiv                                             | `join_room`, `rejoin`, `select_map` (Host), `set_preferred_role`, `add_bot` / `remove_bot` (Host), `send_chat`, `start_game` (Host), `leave_room`                                                                                                                                                          |
+| `PLAYING` | 20 Hz: Movement, Tasks, Sabotagen, Timer, Win-Check | `player_input`, `task_hold_start`, `task_hold_stop`, `trigger_sabotage` (Chaos), `repair_sabotage`, `use_vent` (Chaos), `trigger_takedown` (Chaos), `report_body`, `call_emergency_meeting`, `mini_game_input`, `use_ability`, `send_emote`, `send_chat` (nur Geister), `abort_round` (Host), `leave_room` |
+| `MEETING` | 20 Hz: Meeting-Timer + Auto-Resolve                 | `cast_vote`, `skip_vote` (lebende Spieler), `send_chat`, `abort_round` (Host), `leave_room`                                                                                                                                                                                                                |
+| `VERDICT` | 20 Hz: nur die Pause selbst läuft ab                | `player_input` (wirkt erst danach), `send_chat` (nur Geister), `abort_round` (Host), `leave_room`                                                                                                                                                                                                          |
+| `ENDED`   | inaktiv                                             | `return_to_lobby` (Host), `send_chat`, `leave_room`                                                                                                                                                                                                                                                        |
+
+**`VERDICT`** beginnt mit dem Tick, der die Stimmen auszählt, und dauert 5,5 s (`VERDICT_SECONDS`). In der Zeit zeigen die Clients das Ergebnis aus `voting_result`. Rundenuhr, Kernschmelze, Kaffee, Cooldowns und Bots stehen, niemand bewegt sich, und jede Aktion bekommt `WRONG_PHASE`. Wer gerade rausgeflogen ist, zählt schon als Geist. `meeting` ist `null`, `players` enthält wie im Meeting alle Lebenden. Hat die Stimme die Runde entschieden, folgt direkt `ENDED` mit `finalSummary`, ohne einen Tick `PLAYING` dazwischen.
 
 ---
 
@@ -113,6 +134,13 @@ Erste Aktion nach Connect (sofern keine alte Session per `rejoin` reaktiviert wi
 
 - `ROOM_FULL` (>= 12 Spieler)
 - `NAME_TAKEN`
+- `INVALID_NAME` (leer nach dem Bereinigen; Steuerzeichen fallen weg, Länge maximal 20)
+- `INVALID_ROOM_CODE` (nur A-Z und 0-9, 1 bis 12 Zeichen)
+- `ROUND_RUNNING` (Beitritt während PLAYING oder MEETING)
+- `SERVER_FULL` (200 Räume gleichzeitig)
+- `TOO_MANY_ROOMS` (12 offene Räume von einer Adresse, `MCM_MAX_ROOMS_PER_ADDRESS`)
+
+Wer schon in einem Raum sitzt, verlässt ihn erst, wenn der neue Beitritt klappt. Ein Beitritt in den eigenen Raum behält den Platz und ändert in der Lobby höchstens den Namen. Außerhalb einer Runde darf man den Namen eines getrennten Spielers sofort wieder nehmen, dessen alter Platz verfällt dann.
 
 ### `rejoin`
 
@@ -124,13 +152,18 @@ Verbindung wiederherstellen ohne neuen Spielerslot zu beanspruchen. Innerhalb vo
   "payload": {
     "roomCode": "ABCD",
     "playerId": "abc1234567890def",
+    "rejoinToken": "Zk3v...", // aus room_joined
   },
 }
 ```
 
-**Server antwortet** wie bei `join_room` (`room_joined` + `lobby_state` + ggf. `private_role` + erstes `game_state`). Bei Fehler:
+`playerId` steht für alle sichtbar in jedem `game_state`. Dass der Platz wirklich dir gehört, belegt nur der `rejoinToken`.
 
-- `REJOIN_NOT_AVAILABLE` (Raum nicht vorhanden, Spieler-ID unbekannt, oder Grace-Period abgelaufen)
+**Server antwortet** mit `room_joined`, ggf. `private_role`, dann `lobby_state` (LOBBY) oder `game_state` (sonst), in ENDED dazu `game_ended`, und dem bisherigen Chatverlauf als `chat_message`-Frames. Bei Fehler:
+
+- `REJOIN_NOT_AVAILABLE` (Raum nicht vorhanden, Spieler-ID unbekannt, Token fehlt oder ist falsch, Grace-Period abgelaufen, oder zwei Clients nehmen sich den Platz ständig gegenseitig ab). Ein falscher Token liest sich genau wie eine unbekannte Spieler-ID.
+
+Mit dem richtigen Token klappt `rejoin` auch, wenn die alte Verbindung für den Server noch offen aussieht, etwa nach dem Wechsel von WLAN zu Mobilfunk. Die alte bekommt dann `SEAT_TAKEN_OVER` und wird geschlossen. Ein offenes Mini-Game geht dabei verloren.
 
 ### `start_game`
 
@@ -140,7 +173,7 @@ Nur vom Host akzeptiert. Wechselt Phase `LOBBY` → `PLAYING`.
 {
   "type": "start_game",
   "payload": {
-    "demo": false, // optional, default false; wenn true: min-2-Player-Guard uebersprungen, Solo-Spieler wird Chaos
+    "demo": false, // optional, default false; wenn true: Mindestzahl übersprungen, Solo-Spieler wird Chaos
   },
 }
 ```
@@ -149,16 +182,18 @@ Nur vom Host akzeptiert. Wechselt Phase `LOBBY` → `PLAYING`.
 
 - `NOT_HOST`
 - `WRONG_PHASE` (nicht in LOBBY)
-- `NOT_ENOUGH_PLAYERS` (<2 ohne `demo`)
+- `NOT_ENOUGH_PLAYERS` (weniger als 4 ohne `demo`, Bots zählen mit)
+- `PLAYER_OFFLINE` (jemand in der Lobby ist getrennt; nach höchstens 30 s ist der Platz frei)
+- `SERVER_BUSY` (zu viele laufende Runden oder der Tick ist ausgelastet)
 
 ### `select_map`
 
-Nur Host, nur in LOBBY. Wechselt die fuer die naechste Runde verwendete Map.
+Nur Host, nur in LOBBY. Wechselt die für die nächste Runde verwendete Map.
 
 ```jsonc
 {
   "type": "select_map",
-  "payload": { "mapId": "office_v2" },
+  "payload": { "mapId": "office_complex" },
 }
 ```
 
@@ -184,11 +219,11 @@ Aktueller Tasten-Zustand (state, nicht event). Server speichert; Tick wendet ihn
 }
 ```
 
-Idempotent. Geister (Spectator-Mode, Tier 2.6) duerfen sich weiter bewegen, eliminierte Spieler ohne Verbindung werden ignoriert.
+Idempotent. Geister (Spectator-Mode, Tier 2.6) dürfen sich weiter bewegen, eliminierte Spieler ohne Verbindung werden ignoriert.
 
 ### `task_hold_start` / `task_hold_stop`
 
-Beginnt/beendet das Halten eines Tasks. Server checkt Proximity (40 px) und Phase. Wenn die Task ein `mini_game` traegt (Tier 3.1+), oeffnet `task_hold_start` stattdessen eine Mini-Game-Session und das Hold-E-Verhalten greift nicht.
+Beginnt/beendet das Halten eines Tasks. Server checkt Proximity (70 px um `tasks[i].x/y`) und Phase. Wenn die Task ein `mini_game` trägt (Tier 3.1+), öffnet `task_hold_start` stattdessen eine Mini-Game-Session und das Hold-E-Verhalten greift nicht.
 
 ```jsonc
 { "type": "task_hold_start", "payload": { "taskId": "fix_unit_tests" } }
@@ -207,17 +242,17 @@ Errors auf `task_hold_start`:
 - `MINI_GAME_ALREADY_ACTIVE` (versucht zweite Mini-Game-Session zu starten)
 - `UNKNOWN_MINI_GAME` (Task verweist auf nicht-registrierte Mini-Game-ID)
 
-`task_hold_stop` ist tolerant — Aufruf ohne aktiven Hold ist No-op.
+`task_hold_stop` ist tolerant - Aufruf ohne aktiven Hold ist No-op.
 
 ### `trigger_sabotage`
 
-Nur Chaos-Agenten. Server prueft Cooldown und ob `comms_outage` aktiv ist (blockiert andere Sabotagen).
+Nur Chaos-Agenten. Server prüft Cooldown und ob `comms_outage` aktiv ist (blockiert andere Sabotagen).
 
 ```jsonc
 { "type": "trigger_sabotage", "payload": { "sabotageId": "ci_cd_red" } }
 ```
 
-Verfuegbare Sabotage-IDs (Stand Tier 2.5):
+Verfügbare Sabotage-IDs (Stand Tier 2.5):
 
 - `ci_cd_red`
 - `coffee_outage`
@@ -225,8 +260,9 @@ Verfuegbare Sabotage-IDs (Stand Tier 2.5):
 - `merge_conflict_storm`
 - `fake_customer_request`
 - `flaky_tests`
-- `lights_out` (Tier 2.4 — Vignette + Repair-Panel im Server-Room)
-- `comms_outage` (Tier 2.5 — blockiert Tasks + andere Sabotagen, Repair-Panel im War-Room)
+- `lights_out` (Tier 2.4 - Vignette + Repair-Panel im Server-Room)
+- `comms_outage` (Tier 2.5 - blockiert Tasks + andere Sabotagen, Repair-Panel im War-Room)
+- `prod_meltdown` ("Prod ist Lava": Countdown, zwei Hotfix-Punkte, Lava; zum Rundenstart 45 s gesperrt, siehe `game_state.meltdown`)
 
 Client kennt die Liste aus `private_role.availableSabotages`.
 
@@ -238,12 +274,15 @@ Errors:
 - `NOT_CHAOS_AGENT`
 - `UNKNOWN_SABOTAGE`
 - `SABOTAGE_ON_COOLDOWN`
-- `COMMS_DOWN` (beim Trigger waehrend `comms_outage` aktiv ist und die ausgewaehlte Sabotage nicht `comms_outage` selbst ist)
-- `NOT_NEAR_OBJECT` (Tier 2.7 rework: Chaos nicht in 60 px Reichweite eines Task-Anchors mit passendem `objectType` für die getriggerte Sabotage; nur wenn die Map mind. einen typed Anchor hat)
+- `COMMS_DOWN` (beim Trigger während `comms_outage` aktiv ist und die ausgewählte Sabotage nicht `comms_outage` selbst ist)
+- `MELTDOWN_ACTIVE` (`prod_meltdown`, während sie schon läuft)
+- `NOT_NEAR_OBJECT` (Tier 2.7 rework: Chaos nicht in 70 px Reichweite eines Task-Anchors mit passendem `objectType` für die getriggerte Sabotage; nur wenn die Map mind. einen typed Anchor hat)
 
 ### `repair_sabotage`
 
-Spieler in Reichweite eines Repair-Panels (`SABOTAGE_PANEL_INTERACTION_RADIUS = 50 px`) reparieren die laufende Sabotage. Geister duerfen reparieren (helfen Release-Team auch tot).
+Lebende Spieler in Reichweite eines Repair-Panels (`SABOTAGE_PANEL_INTERACTION_RADIUS = 70 px`, Positionen in `game_state.sabotagePanels`) reparieren `lights_out` oder `comms_outage` mit einem Aufruf. Jede Map hat für beide mindestens ein Panel: fehlt eines, weicht der Server auf einen typisierten Anchor aus.
+
+`prod_meltdown` läuft über dieselbe Nachricht: Innerhalb von 60 px um einen Punkt aus `game_state.meltdown.points` hält sie diesen Punkt 12 s lang, ein erneuter Aufruf verlängert. Gelöst ist die Schmelze, wenn beide Punkte gleichzeitig von zwei verschiedenen Personen gehalten werden. Leben (soweit öffentlich bekannt) höchstens 3 verbundene Spieler, darf es dieselbe Person sein, und die Punkte verfallen nicht mehr.
 
 ```jsonc
 { "type": "repair_sabotage", "payload": { "sabotageId": "lights_out" } }
@@ -253,14 +292,15 @@ Errors:
 
 - `WRONG_PHASE`
 - `UNKNOWN_SABOTAGE`
-- `SABOTAGE_NOT_ACTIVE` (Sabotage existiert nicht oder ist gerade nicht broken)
-- `NO_PANEL` (diese Sabotage hat kein Repair-Panel auf der Map)
-- `OUT_OF_RANGE` (Spieler nicht in Reichweite)
+- `SABOTAGE_NOT_ACTIVE` (gerade nicht kaputt)
+- `SABOTAGE_NOT_REPAIRABLE` (diese Sabotage hat nichts zu reparieren)
+- `TOO_FAR` (Spieler nicht in Reichweite)
+- `PLAYER_ELIMINATED`
 - `UNKNOWN_PLAYER`
 
 ### `use_vent`
 
-Nur Chaos-Agenten. Spieler steht an einem Vent (`VENT_INTERACTION_RADIUS = 50 px`), wird zu `targetVentId` teleportiert, sofern dieser in der `connectedTo`-Liste des Source-Vents enthalten ist.
+Nur Chaos-Agenten. Spieler steht an einem Vent (`VENT_INTERACTION_RADIUS = 70 px`), wird zu `targetVentId` teleportiert, sofern dieser in der `connectedTo`-Liste des Source-Vents enthalten ist.
 
 ```jsonc
 { "type": "use_vent", "payload": { "targetVentId": "vent_kitchen" } }
@@ -272,33 +312,35 @@ Errors:
 - `NOT_CHAOS_AGENT`
 - `PLAYER_ELIMINATED`
 - `NO_VENT_NEARBY` (Spieler steht an keinem Vent)
-- `UNKNOWN_TARGET` (Target-Vent existiert nicht oder ist nicht mit der Source verbunden)
+- `UNKNOWN_VENT` (Target-Vent existiert nicht)
+- `VENT_NOT_CONNECTED` (Target-Vent ist nicht mit der Source verbunden)
 - `UNKNOWN_PLAYER`
 
 ### `trigger_takedown`
 
-Nur Chaos-Agenten. Eliminiert ein anderes lebendes Mitglied im Take-Down-Radius (`TAKEDOWN_RADIUS = 40 px`). Cooldown `TAKEDOWN_COOLDOWN = 25 s` (siehe `private_state`).
+Nur Chaos-Agenten. Eliminiert ein lebendes Mitglied des Release-Teams im Take-Down-Radius (`TAKEDOWN_RADIUS = 64 px`), nicht durch Wände. Cooldown `TAKEDOWN_COOLDOWN = 25 s` (siehe `private_state`), zum Rundenstart und nach jedem Meeting mindestens 15 s.
 
 ```jsonc
 { "type": "trigger_takedown", "payload": { "targetPlayerId": "abc..." } }
 ```
 
-Effekte: Target wird `isAlive=false`, ein Body-Eintrag erscheint in `game_state.bodies`, Take-Down-Cooldown des Taeters wird gesetzt.
+Effekte: Target wird `isAlive=false`, ein Body-Eintrag erscheint in `game_state.bodies` (für alle in Sicht), Take-Down-Cooldown des Täters wird gesetzt.
 
 Errors:
 
 - `WRONG_PHASE`
 - `NOT_CHAOS_AGENT`
-- `PLAYER_ELIMINATED` (Taeter selbst)
+- `PLAYER_ELIMINATED` (Täter selbst)
 - `UNKNOWN_TARGET`
-- `TARGET_ELIMINATED` (Target ist schon tot)
-- `TOO_FAR` (Target ausserhalb 40 px)
+- `INVALID_TARGET` (man selbst oder ein anderer Chaos-Agent)
+- `TARGET_ELIMINATED` (Tod ist öffentlich bekannt)
+- `OUT_OF_RANGE` (Target außerhalb 64 px, hinter einer Wand oder unentdeckt tot; der Unterschied wäre ein Leak)
 - `TAKEDOWN_ON_COOLDOWN`
 - `UNKNOWN_PLAYER`
 
 ### `report_body`
 
-Jeder lebende Spieler in Naehe einer Leiche kann sie reporten. Triggert MEETING-Phase.
+Jeder lebende Spieler in Nähe einer Leiche (60 px) kann sie reporten. Triggert MEETING-Phase und beendet eine laufende Kernschmelze.
 
 ```jsonc
 { "type": "report_body", "payload": { "bodyId": "body_abc..." } }
@@ -314,7 +356,7 @@ Errors:
 
 ### `call_emergency_meeting`
 
-Triggert MEETING-Phase. Spieler muss im War Room stehen + sein einziges Meeting noch uebrig haben.
+Triggert MEETING-Phase. Spieler muss im War Room stehen + sein einziges Meeting noch übrig haben.
 
 ```jsonc
 { "type": "call_emergency_meeting", "payload": {} }
@@ -325,12 +367,15 @@ Errors:
 - `WRONG_PHASE`
 - `UNKNOWN_PLAYER`
 - `PLAYER_ELIMINATED`
+- `MELTDOWN_ACTIVE` (während der Kernschmelze gesperrt, gilt auch für die Fähigkeit `standup`)
 - `NOT_IN_WAR_ROOM`
 - `NO_MEETING_LEFT`
 
+Beim Wechsel nach MEETING, egal wodurch, stellt der Server alle Lebenden im Kreis in den War Room, entfernt alle Leichen und macht alle Tode öffentlich.
+
 ### `cast_vote` / `skip_vote`
 
-Waehrend MEETING-Phase. Lebende Spieler nur. Eine Abstimmung pro Spieler (Re-Vote ueberschreibt).
+Während MEETING-Phase. Lebende Spieler nur. Eine Abstimmung pro Spieler (Re-Vote überschreibt).
 
 ```jsonc
 { "type": "cast_vote", "payload": { "targetPlayerId": "abc..." } }
@@ -345,7 +390,7 @@ Errors auf `cast_vote`:
 
 ### `mini_game_input`
 
-Spieler-Input innerhalb einer aktiven Mini-Game-Session. `action` ist plugin-spezifisch (z.B. `click`, `connect`, `stop`); der Server leitet ihn an das passende Plugin weiter, das eigene Validierung durchfuehrt.
+Spieler-Input innerhalb einer aktiven Mini-Game-Session. `action` ist plugin-spezifisch (z.B. `click`, `connect`, `stop`); der Server leitet ihn an das passende Plugin weiter, das eigene Validierung durchführt.
 
 ```jsonc
 {
@@ -364,9 +409,29 @@ Errors:
 - `INVALID_PARAMS` (vom Plugin)
 - weitere plugin-spezifische Codes (z.B. `UNKNOWN_TEST`, `UNKNOWN_NODE`)
 
+### `send_chat`
+
+```jsonc
+{ "type": "send_chat", "payload": { "text": "Wo warst du?" } }
+```
+
+Erlaubt in LOBBY, MEETING und ENDED, für Geister auch in PLAYING und VERDICT. Der Server bereinigt den Text (Whitespace, unsichtbare Zeichen) und kürzt auf 200 Zeichen, Leeres wird still verworfen. Während einer Runde lesen nur Geister, was Geister schreiben. Antwort: `chat_message` an alle Empfänger, auch an den Absender.
+
+Errors: `CHAT_NOT_ALLOWED`, `CHAT_RATE_LIMIT` (eine Nachricht pro Sekunde), `UNKNOWN_PLAYER`
+
+### `send_emote`
+
+```jsonc
+{ "type": "send_emote", "payload": { "emote": "sus" } }
+```
+
+Nur lebend und in PLAYING. Ids: `thumbs_up`, `thumbs_down`, `sus`, `coffee`, `fire`, `help`. Steht 2,5 s lang in `players[i].emote`, also nur für Spieler in Sicht.
+
+Errors: `WRONG_PHASE`, `PLAYER_ELIMINATED`, `UNKNOWN_EMOTE`, `UNKNOWN_PLAYER`
+
 ### `return_to_lobby`
 
-Nur in Phase `ENDED`, nur Host. Setzt Raum auf `LOBBY` zurueck, alle Spieler leben wieder, neue Rollen-Verteilung beim naechsten `start_game`.
+Nur in Phase `ENDED`, nur Host. Setzt Raum auf `LOBBY` zurück, alle Spieler leben wieder, neue Rollen-Verteilung beim nächsten `start_game`.
 
 ```jsonc
 { "type": "return_to_lobby", "payload": {} }
@@ -379,7 +444,7 @@ Errors:
 
 ### `abort_round`
 
-Nur Host, beendet die laufende Runde sofort und springt nach LOBBY zurueck.
+Nur Host, beendet die laufende Runde sofort und springt nach LOBBY zurück.
 
 ```jsonc
 { "type": "abort_round", "payload": {} }
@@ -409,13 +474,13 @@ Host-only, Lobby-only. Erstellt bzw. entfernt einen AI-NPC im Raum.
 { "type": "remove_bot", "payload": { "botId": "abc1234567890def" } }
 ```
 
-`name` ist optional — Default ist der nächste freie Name aus der Curated-List
+`name` ist optional - Default ist der nächste freie Name aus der Curated-List
 (`Bot-Promptly`, `Bot-Cursor-Sr.`, `Bot-StackOverflow`, `Bot-Junior`, …).
 
 Antwort: kein eigener Frame, aber `lobby_state` (Broadcast) reflektiert das
 neue/entfernte Bot-Player-Row mit `isBot=true`. Errors: `NOT_HOST`,
-`WRONG_PHASE`, `NAME_TAKEN`, `ROOM_FULL`. Der Bot-Player ist aus Sicht aller
-anderen Subsysteme (Movement, Voting, Body-Discovery, …) ein normaler Player —
+`WRONG_PHASE`, `NAME_TAKEN`, `ROOM_FULL`, `TOO_MANY_BOTS` (maximal 9). Der Bot-Player ist aus Sicht aller
+anderen Subsysteme (Movement, Voting, Body-Discovery, …) ein normaler Player -
 nur `BotManager.tick` setzt sein `input_state` statt eines WS-Clients.
 
 ---
@@ -430,6 +495,7 @@ nur `BotManager.tick` setzt sein `input_state` statt eines WS-Clients.
   "payload": {
     "roomCode": "ABCD",
     "playerId": "abc1234567890def",
+    "rejoinToken": "Zk3v...", // geheim, bleibt für diesen Platz gleich
     "isHost": true,
     "map": {
       /* GameMap, siehe docs/maps.md */
@@ -438,7 +504,9 @@ nur `BotManager.tick` setzt sein `input_state` statt eines WS-Clients.
 }
 ```
 
-`map` ist die volle Spielkarte als JSON — Raeume, Wand-Linien, Tueren, Spawn-Punkte, Task-Anker, Sabotage-Panel-Positionen, Vents, War-Room-ID. Client cachet sie fuer die Dauer der Session.
+`rejoinToken` steht in keiner anderen Nachricht und geht nur an diesen Client. Er legt ihn neben der `playerId` ab, zeigt ihn nie an und schickt ihn nur mit `rejoin` zurück.
+
+`map` ist die volle Spielkarte als JSON - Räume, Wand-Linien, Türen, Spawn-Punkte, Task-Anker, Sabotage-Panel-Positionen, Vents, War-Room-ID. Client cachet sie für die Dauer der Session.
 
 ### `lobby_state` (broadcast)
 
@@ -454,22 +522,25 @@ nur `BotManager.tick` setzt sein `input_state` statt eines WS-Clients.
         "color": "#4ade80",
         "isHost": true,
         "preferredRole": null, // optional, Tier 3.5
-        "isBot": false, // Tier 3.9.2 — true bei AI-NPCs
+        "isBot": false, // Tier 3.9.2 - true bei AI-NPCs
+        "isConnected": true, // false: getrennt, der Platz bleibt 30 s frei
       },
     ],
     "availableMaps": [
       { "id": "default", "name": "Default Office" },
-      { "id": "office_v2", "name": "Bigger Office" },
+      { "id": "office_complex", "name": "Bigger Office" },
     ],
-    "selectedMapId": "default",
+    "selectedMapId": "office_complex", // Vorgabe für neue Räume
     "map": {
-      /* GameMap der aktuell selektierten Map */
+      /* GameMap der aktuell selektierten Map; fehlt, wenn du sie schon hast */
     },
   },
 }
 ```
 
-Wird gesendet bei: jedem Join, jedem Disconnect, `select_map`, `leave_room`, `return_to_lobby`, `abort_round`. Nicht-Host-Clients re-rendern bei Map-Wechsel die Geometrie aus `map`.
+Wird gesendet bei jeder Änderung: Join, Disconnect, `rejoin`, `select_map`, Rollenwunsch, Bots, `leave_room`, `return_to_lobby`, `abort_round`. Höchstens alle 0,2 s pro Raum, mehrere Änderungen kommen dann in einem Frame.
+
+`map` ist mit Abstand der größte Teil. Der Schlüssel **fehlt ganz**, wenn der Client diese Map schon länger als 5 s hat. Clients behalten also die letzte Map aus `room_joined` oder `lobby_state`. Nach einem Map-Wechsel, `return_to_lobby` und `abort_round` ist sie wieder dabei.
 
 ### `private_role` (privat, einmal beim Spielstart)
 
@@ -489,35 +560,53 @@ Wird gesendet bei: jedem Join, jedem Disconnect, `select_map`, `leave_room`, `re
       "flaky_tests",
       "lights_out",
       "comms_outage",
+      "prod_meltdown",
     ],
   },
 }
 ```
 
-`availableSabotages` ist leer fuer `release_team`. Client zeigt Sabotage-Buttons nur wenn nicht-leer. Welche Sabotagen ein Chaos-Agent hat haengt von der Rolle ab — typischerweise alle, kann aber rollen-spezifisch beschnitten werden.
+`availableSabotages` ist leer für `release_team`. Client zeigt Sabotage-Buttons nur wenn nicht-leer. Welche Sabotagen ein Chaos-Agent hat hängt von der Rolle ab - typischerweise alle, kann aber rollen-spezifisch beschnitten werden.
 
-### `private_state` (privat, an Chaos-Agenten, jeden Tick waehrend PLAYING)
+### `private_state` (privat, an alle menschlichen Spieler, jeden Tick während PLAYING und MEETING)
 
 ```jsonc
 {
   "type": "private_state",
   "payload": {
-    "takedownCooldownRemaining": 18.4,
+    "takedownCooldownRemaining": 18.4, // 0 für das Release-Team
+    "coffeeEnergy": 71.5,
+    "coffeeMax": 100.0,
+    "abilityUsed": false,
+    "visionRadius": 700.0, // px, 0 = unbegrenzt (Geister, Meeting)
+    "inLava": false,
+    "chaosMates": [], // Spieler-IDs der anderen Chaos-Agenten
   },
 }
 ```
 
-Nur Chaos-Agenten erhalten diesen Frame. Release-Team-Spieler bekommen ihn nicht (saubere Trennung — leakt nichts). Wert wird in Sekunden gerundet auf 2 Nachkommastellen geliefert.
+Jeder bekommt nur seinen eigenen Stand. `chaosMates` ist für das Release-Team immer `[]`, auch für Geister, und bei nur einem Chaos-Agenten ebenso. Ausgeschiedene Agenten bleiben in der Liste.
 
-### `game_state` (broadcast, 20 Hz waehrend PLAYING und MEETING)
+### `game_state` (broadcast, 20 Hz während PLAYING und MEETING)
 
-Dieser Frame ist **per-Viewer personalisiert** (Spectator-Mode, Tier 2.6): lebende Spieler sehen nur lebende Mitspieler im `players`-Feld. Geister sehen alle Spieler (inkl. anderer Geister). Die nicht-Player-Felder sind fuer alle Viewer identisch.
+Dieser Frame ist **per-Viewer personalisiert**. Geister sehen alles. Für Lebende gilt:
+
+| Feld      | Was Lebende bekommen                                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------------------- |
+| `players` | PLAYING: sich selbst und lebende Spieler in Sicht. LOBBY, MEETING, ENDED: alle Lebenden                     |
+| `bodies`  | nur Leichen in Sicht                                                                                        |
+| `roster`  | immer alle Teilnehmer, `isAlive` ist der öffentlich bekannte Stand. Ein unentdeckter Toter steht auf `true` |
+| `tasks`   | `status: "in_progress"` nur, wenn jemand Sichtbares dort arbeitet. `progress` nur der eigene                |
+
+**Arbeit unentdeckter Geister.** Ein Terminal, das vor leerem Stuhl auf Cooldown geht, oder Fortschritt aus dem Nichts würde einen Mord beweisen. Solange ein Tod nicht öffentlich ist, bleiben erledigte Tasks dieses Geistes deshalb unsichtbar: kein Cooldown und keine Belohnung für andere, nur er selbst sieht den Task für 20 s als `cooldown`. Mit dem nächsten Meeting wird der Tod öffentlich und alles auf einmal gutgeschrieben. Danach arbeitet der Geist wie jeder andere.
+
+Sicht heißt: innerhalb von `private_state.visionRadius` und keine Wand dazwischen (`app/game/vision.py`). Möbel verdecken nicht. Radien: Release 700 px, Chaos 780 px, Release bei `lightsOff` 220 px. Wer aus `players` verschwindet, ist außer Sicht, nicht tot oder weg: dafür ist `roster` da.
 
 ```jsonc
 {
   "type": "game_state",
   "payload": {
-    "phase": "playing", // oder "meeting" oder "ended"
+    "phase": "playing", // oder "meeting", "verdict", "ended"
     "remainingSeconds": 542,
     "releaseProgress": 38,
     "pipelineStability": 80,
@@ -533,7 +622,19 @@ Dieser Frame ist **per-Viewer personalisiert** (Spectator-Mode, Tier 2.6): leben
         "isHost": true,
         "isAlive": true,
         "isConnected": true,
-        "isBot": false, // Tier 3.9.2 — true bei AI-NPCs
+        "isBot": false, // Tier 3.9.2 - true bei AI-NPCs
+        "busy": false, // arbeitet am Terminal (Task, Reparatur oder gerade sabotiert)
+        "emote": null, // oder eine Emote-Id
+      },
+    ],
+    "roster": [
+      {
+        "id": "abc...",
+        "name": "Host",
+        "color": "#4ade80",
+        "isBot": false,
+        "isConnected": true,
+        "isAlive": true,
       },
     ],
     "tasks": [
@@ -575,33 +676,60 @@ Dieser Frame ist **per-Viewer personalisiert** (Spectator-Mode, Tier 2.6): leben
     "events": [
       { "seq": 1, "severity": "info", "message": "Release-Fenster offen." },
       { "seq": 2, "severity": "warn", "message": "Pipeline instabil." },
-      { "seq": 3, "severity": "danger", "message": "Carol wurde entfernt - war Chaos-Agent." },
+      { "seq": 3, "severity": "danger", "message": "Die Pipeline ist rot. Niemand weiß warum." },
     ],
     "lightsOff": false,
     "commsDown": false,
-    "meeting": null, // null ausser in Phase MEETING - siehe unten
+    "meltdown": null, // null außer während prod_meltdown - siehe unten
+    "meeting": null, // null außer in Phase MEETING - siehe unten
+    "finalSummary": null, // null außer in ENDED
   },
 }
 ```
 
 Felder im Detail:
 
-- `lightsOff`: true waehrend `lights_out` aktiv ist. Client rendert Vignette.
-- `commsDown`: true waehrend `comms_outage` aktiv ist. Client zeigt Disable-Hinweis auf Tasks/Sabotagen.
-- `sabotagePanels`: Map-statische Liste der Repair-Panel-Positionen (eine pro repariererbarer Sabotage). Client nutzt sie fuer die UI-Hinweise „F naehe Panel".
-- `vents`: Map-statische Liste, dieselbe in jedem Frame. Client zeichnet sie fuer alle, nur Chaos kann interagieren.
-- `tasks[i].objectType` (Tier 2.7 rework): pro Task-Anchor, z.B. `ci_console`, `git_terminal`, `coffee_machine`, `monitoring_panel`, `meeting_screen`, `release_console`, `qa_terminal`, `legacy_terminal`. Sabotagen sind über `trigger_object_types` server-seitig an diese Typen gebunden — Chaos triggert eine Sabotage am SELBEN Anchor wie der zugehörige Release-Task → outsider sehen nicht, ob da gearbeitet oder sabotiert wird.
+- `lightsOff`: true während `lights_out` aktiv ist. Client rendert Vignette.
+- `commsDown`: true während `comms_outage` aktiv ist. Client zeigt Disable-Hinweis auf Tasks/Sabotagen.
+- `sabotagePanels`: Map-statische Liste der Repair-Panel-Positionen (mindestens eine pro reparierbarer Sabotage). Client nutzt sie für die UI-Hinweise „F nähe Panel".
+- `vents`: Map-statische Liste, dieselbe in jedem Frame. Client zeichnet sie für alle, nur Chaos kann interagieren.
+- `tasks[i].objectType` (Tier 2.7 rework): pro Task-Anchor, z.B. `ci_console`, `git_terminal`, `coffee_machine`, `monitoring_panel`, `meeting_screen`, `release_console`, `qa_terminal`, `legacy_terminal`. Sabotagen sind über `trigger_object_types` server-seitig an diese Typen gebunden - Chaos triggert eine Sabotage am SELBEN Anchor wie der zugehörige Release-Task → outsider sehen nicht, ob da gearbeitet oder sabotiert wird.
 - `sabotages[i].triggerObjectTypes` (Tier 2.7 rework): Liste der erlaubten `objectType`-Werte. Leere Liste = Legacy „from-anywhere"-Pfad.
 - `sabotages[i].triggerAnchors` (Tier 2.7 rework): konkrete Positionen `[{x,y}]` aller Anchors, an denen diese Sabotage triggerbar ist. Client berechnet daraus die per-Sabotage-Proximity für Button-Enable.
-- `sabotages[i].objectHint` (Tier 2.7 rework): human-readable Hint („CI-Konsole im Server Room"), den der Client unter dem Sabotage-Button zeigt, wenn der Spieler ausser Reichweite ist.
+- `sabotages[i].objectHint` (Tier 2.7 rework): Objekt und Räume auf dieser Map, z.B. „CI-Konsole (Server Room)", den der Client unter dem Sabotage-Button zeigt, wenn der Spieler außer Reichweite ist.
+- `tasks[i].room`: Id des Raums, in dem der Task auf dieser Map wirklich liegt. Dasselbe gilt für `assignedTasks` in `private_role`.
 - `tasks[i].category` (Tier 3.5): `code` / `infra` / `legacy` / `scope` / `support`. Treibt Role-Speed-Modifier serverseitig.
-- `meeting.context` (Tier 3.6): `{reporterName, body?: {victimName, x, y, room}, recentEvents: [{severity, message, seq}], alive: [{id, name}]}`. Snapshot zum Zeitpunkt der Meeting-Eröffnung — Hinweise, keine Beweise.
-- `finalSummary` (Tier 3.7): None ausserhalb von ENDED. In ENDED: `{winner, reason, releaseProgress, pipelineStability, incidents, sabotagesTriggered, repairsCompleted, kills, perPlayer: [{playerId, name, color, role, team, tasksCompleted, sabotagesTriggered, coffeeFinal, abilityUsed, alive}], awards: [{title, playerName, reason}], postmortem: "AI-styled markdown text"}`.
-- `bodies`: alle bisher entdeckten + nicht reporteten Leichen. Verschwindet beim Report.
-- `events`: kontinuierlich anwachsende Liste mit `seq`-Counter. Client trackt `lastSeq` und zeigt nur neue Eintraege.
-- `players[i].isConnected`: false waehrend Reconnect-Grace (Spieler kann zurueckkommen).
+- `meeting.context` (Tier 3.6): `{reporterName, body?: {victimName, x, y, room}, recentEvents: [{severity, message, seq}], alive: [{id, name}]}`. Snapshot zum Zeitpunkt der Meeting-Eröffnung - Hinweise, keine Beweise.
+- `finalSummary` (Tier 3.7): None außerhalb von ENDED. Kommt mit dem ersten `game_state` in ENDED, egal wodurch die Runde endet. Ein `abort_round` führt ohne Endscreen in die Lobby, dann gibt es keine. In ENDED: `{winner, reason, releaseProgress, pipelineStability, incidents, sabotagesTriggered, repairsCompleted, kills, perPlayer: [{playerId, name, color, role, team, tasksCompleted, sabotagesTriggered, coffeeFinal, abilityUsed, alive}], awards: [{title, playerName, reason}], postmortem: "AI-styled markdown text"}`.
+- `bodies`: nicht gemeldete Leichen. Jedes Meeting entfernt alle.
+- `x`/`y` von `tasks`, `triggerAnchors`, `sabotagePanels`, `vents` und `meltdown.points`: der nächste begehbare Punkt am Objekt, nicht die Mitte des (blockierenden) Schreibtischs. Die Objekte selbst stehen in `room_joined.map`.
+- `events`: kontinuierlich anwachsende Liste mit `seq`-Counter. Client trackt `lastSeq` und zeigt nur neue Einträge.
+- `players[i].isConnected`: false während Reconnect-Grace (Spieler kann zurückkommen).
 
-### Meeting-Sub-Payload (waehrend Phase `MEETING`)
+### Meltdown-Sub-Payload (während `prod_meltdown`)
+
+```jsonc
+"meltdown": {
+  "remainingSeconds": 42,                       // bei 0 gewinnt Chaos
+  "totalSeconds": 60,
+  "points": [
+    {
+      "id": "analyze_logs",
+      "x": 800, "y": 2360,
+      "room": "server_room",                    // Raum-ID
+      "roomTitle": "Server Room",
+      "latched": true,
+      "expiresIn": 8.4                          // Sekunden, 0 wenn nicht gehalten
+    },
+    { "id": "review_pr", "x": 4100, "y": 420, "room": "dev_area", "roomTitle": "Dev Area", "latched": false, "expiresIn": 0.0 }
+  ],
+  "floodedRooms": ["kitchen", "lounge"]         // Raum-IDs, alle 10 s einer mehr
+}
+```
+
+Trocken bleiben War Room und die Räume der beiden Punkte. In der Lava (`private_state.inLava`): Tempo mal 0,55 und minus 8 Kaffee pro Sekunde. Ein gehaltener Punkt bleibt auch dann gehalten, wenn die Person stirbt, sonst würde er den Tod verraten.
+
+### Meeting-Sub-Payload (während Phase `MEETING`)
 
 ```jsonc
 "meeting": {
@@ -609,13 +737,34 @@ Felder im Detail:
   "title": "Wer hat auf main gepusht?",
   "remainingSeconds": 47,
   "votesCount": { "abc...": 2, "": 1 },        // playerId -> count, "" = skip
-  "alreadyVoted": ["abc...", "def...", ""]      // playerIds die schon abgestimmt haben (oder "" fuer Skip)
+  "alreadyVoted": ["abc...", "def...", ""]      // playerIds die schon abgestimmt haben (oder "" für Skip)
 }
 ```
 
-`votesCount` ist anonymisiert (zeigt nur Counts, nicht WER fuer WEN). `alreadyVoted` zeigt welche Spieler schon dran waren (fuer UI-Disable).
+`votesCount` ist anonymisiert (zeigt nur Counts, nicht WER für WEN). `alreadyVoted` zeigt welche Spieler schon dran waren (für UI-Disable).
+
+### `chat_message` (an alle Empfänger der Nachricht)
+
+```jsonc
+{
+  "type": "chat_message",
+  "payload": {
+    "seq": 12, // pro Raum aufsteigend, Lücken sind normal
+    "playerId": "abc...",
+    "name": "Carol",
+    "color": "#60a5fa",
+    "text": "Ich war die ganze Zeit in der Küche.",
+    "isGhost": false, // true = Geisterkanal
+    "isBot": false,
+  },
+}
+```
+
+Nach einem `rejoin` kommt der Verlauf (bis 50 Nachrichten) mit denselben `seq` noch einmal, Clients deduplizieren darüber.
 
 ### `voting_result` (broadcast, einmal nach Meeting-Resolve)
+
+Kommt direkt nach dem ersten `game_state` mit `phase=verdict`. Danach steht die Welt 5,5 s, siehe Abschnitt 3.
 
 ```jsonc
 {
@@ -626,7 +775,7 @@ Felder im Detail:
     "wasChaosAgent": true, // nur sinnvoll wenn removed
     "tie": false, // true bei Stimmengleichheit zwischen named targets
     "skipped": false, // true wenn Skip die Mehrheit gewann
-    "lastWords": "…", // Tier 3.6.5 — AI-flavored Eliminations-Zitat (team-spezifischer Pool); "" bei skip/tie
+    "lastWords": "…", // Tier 3.6.5 - AI-flavored Eliminations-Zitat (team-spezifischer Pool); "" bei skip/tie
   },
 }
 ```
@@ -643,7 +792,7 @@ Felder im Detail:
       {
         "id": "abc...",
         "name": "Sven",
-        "role": "developer", // ROLLE WIRD HIER OEFFENTLICH
+        "role": "developer", // ROLLE WIRD HIER ÖFFENTLICH
         "team": "release_team",
         "completedTasks": 5,
         "triggeredSabotages": 0,
@@ -656,14 +805,17 @@ Felder im Detail:
 
 Win-Conditions in Reihenfolge (First-To-Fire):
 
-1. `pipeline_stability <= 0` → `chaos_agents` gewinnt, Reason `"Die Pipeline ist tot."`
-2. Alle Chaos-Spieler eliminiert → `release_team` gewinnt, Reason `"Alle Chaos-Agenten wurden enttarnt."`
-3. `release_progress >= 100` → `release_team` gewinnt, Reason `"Release deployed."`
-4. `remaining_seconds <= 0` → `chaos_agents` gewinnt, Reason `"Das Release-Fenster ist geschlossen."`
+1. `pipeline_stability <= 0` → `chaos_agents`, `"Die Pipeline ist tot."`
+2. `incidents >= 100` → `chaos_agents`, `"Zu viele Incidents. Niemand weiß mehr, was läuft."`
+3. Alle Chaos-Spieler eliminiert → `release_team`, `"Alle Chaos-Agenten wurden enttarnt."`
+4. Kernschmelze abgelaufen → `chaos_agents`, `"Prod ist Lava."`
+5. Lebende Chaos-Spieler >= lebende Release-Spieler → `chaos_agents`, `"Chaos hat die Mehrheit."`
+6. `release_progress >= 100` → `release_team`, `"Release deployed."`
+7. `remaining_seconds <= 0` → `chaos_agents`, `"Das Release-Fenster ist geschlossen."`
 
 ### `mini_game_started` (privat, an den Mini-Game-Spieler)
 
-Folgt unmittelbar einem `task_hold_start` auf einer Task mit `mini_game`. Oeffnet die Modal-UI auf dem Client.
+Folgt unmittelbar einem `task_hold_start` auf einer Task mit `mini_game`. Öffnet die Modal-UI auf dem Client.
 
 ```jsonc
 {
@@ -673,7 +825,7 @@ Folgt unmittelbar einem `task_hold_start` auf einer Task mit `mini_game`. Oeffne
     "miniGameId": "cable_pairing",
     "title": "Server-Racks neu verkabeln",
     "view": {
-      /* plugin-spezifisch, opaque fuer Framework */
+      /* plugin-spezifisch, opaque für Framework */
     },
   },
 }
@@ -703,7 +855,7 @@ Echo nach jedem `mini_game_input`. Verkapselt das aktualisierte `view`.
 
 ### `mini_game_completed` (privat, an den Mini-Game-Spieler)
 
-Schliesst die Session — Modal soll schliessen.
+Schließt die Session - Modal soll schließen.
 
 ```jsonc
 {
@@ -711,122 +863,164 @@ Schliesst die Session — Modal soll schliessen.
   "payload": {
     "taskId": "repair_deployment",
     "success": true,
-    "reason": "solved", // bei success=false: "cancelled" | "meeting_started" | "round_ended" | "disconnected" | "takedown"
+    "reason": "solved", // bei success=false: "cancelled" | "meeting_started" | "round_ended" | "disconnected" | "left" | "killed"
   },
 }
 ```
 
-### `error` (privat, an den Sender der urspruenglichen Message)
+### `error` (privat, an den Sender der ursprünglichen Message)
 
 ```jsonc
 {
   "type": "error",
-  "payload": { "code": "NOT_HOST", "message": "Only the host can start the game." },
+  "payload": { "code": "NOT_HOST", "message": "Nur der Host kann die Runde starten." },
 }
 ```
 
+`message` ist deutscher Klartext und darf direkt angezeigt werden (Ausnahme: `BAD_MESSAGE`, das ist Diagnose für Entwickler).
+
+### HTTP-Endpunkte
+
+- `GET /healthz` → `{"status": "ok", "rooms": 3, "runningRounds": 2, "tickMs": 4.1, "tickLagMs": 0.3, "acceptsRounds": true}`. `tickMs` ist die Rechenzeit pro Tick (Budget 50 ms), `tickLagMs` die mittlere Verspätung, beides über etwa zwei Sekunden gemittelt.
+- `GET /api/rooms/new` → `{"roomCode": "ABCD"}`, ein freier Code für einen Einladungslink. Reserviert wird nichts, der Raum entsteht beim ersten Join.
+- `GET /godot/` liefert den Godot-Web-Client, `?room=ABCD` bleibt erhalten. Liegt neben einer Datei eine `.br`- oder `.gz`-Variante, geht je nach `Accept-Encoding` diese raus. Ohne Build leitet der Pfad auf `/play` um.
+- `PUT /api/maps/{id}` ist abgeschaltet (403), solange nicht `MCM_EDITOR_SAVE=1` gesetzt ist.
+
 ---
 
-## 6. Vollstaendige Error-Code-Liste
+## 6. Vollständige Error-Code-Liste
 
-| Code                       | Wo                                                       | Bedeutung                                                                       |
-| -------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `BAD_MESSAGE`              | jeder Handler                                            | Pydantic-Validation fehlgeschlagen — Payload entspricht nicht dem Schema        |
-| `ROOM_FULL`                | join_room                                                | Mehr als 12 Spieler im Raum                                                     |
-| `NAME_TAKEN`               | join_room                                                | Name in diesem Raum bereits vergeben                                            |
-| `REJOIN_NOT_AVAILABLE`     | rejoin                                                   | Raum oder Spieler-ID unbekannt, oder Grace-Period abgelaufen                    |
-| `NOT_HOST`                 | start_game, return_to_lobby, abort_round, select_map     | Aktion erfordert Host                                                           |
-| `WRONG_PHASE`              | viele                                                    | Aktion in falscher Phase versucht                                               |
-| `NOT_ENOUGH_PLAYERS`       | start_game                                               | <2 Spieler ohne `demo`-Flag                                                     |
-| `UNKNOWN_MAP`              | select_map                                               | Map-ID nicht im Registry                                                        |
-| `UNKNOWN_TASK`             | task_hold_start                                          | Task-ID nicht in Map                                                            |
-| `TASK_ON_COOLDOWN`         | task_hold_start                                          | Task aktuell im Cooldown                                                        |
-| `TASK_TOO_FAR`             | task_hold_start                                          | Spieler nicht innerhalb 40 px                                                   |
-| `MINI_GAME_ALREADY_ACTIVE` | task_hold_start                                          | Spieler hat bereits eine Mini-Game-Session offen                                |
-| `UNKNOWN_MINI_GAME`        | task_hold_start                                          | `mini_game`-Feld der Task verweist auf nicht-registrierte ID                    |
-| `NO_ACTIVE_MINI_GAME`      | mini_game_input                                          | Spieler hat keine Mini-Game-Session                                             |
-| `UNKNOWN_ACTION`           | mini_game_input (plugin)                                 | Plugin kennt diese Action nicht                                                 |
-| `INVALID_PARAMS`           | mini_game_input (plugin)                                 | Plugin-Params fehlen/falsch                                                     |
-| `UNKNOWN_TEST`/`_NODE`/... | mini_game_input (plugin)                                 | plugin-spezifische ID-Fehler                                                    |
-| `PLAYER_ELIMINATED`        | task_hold_start, trigger_sabotage, trigger_takedown, ... | Spieler ist `isAlive=false`                                                     |
-| `UNKNOWN_PLAYER`           | trigger_sabotage, trigger_takedown, repair_sabotage, ... | Spieler-Session nicht gefunden                                                  |
-| `NOT_CHAOS_AGENT`          | trigger_sabotage, trigger_takedown, use_vent             | Spieler ist nicht im Chaos-Team                                                 |
-| `UNKNOWN_SABOTAGE`         | trigger_sabotage, repair_sabotage                        | Sabotage-ID unbekannt                                                           |
-| `SABOTAGE_ON_COOLDOWN`     | trigger_sabotage                                         | Sabotage aktuell im Cooldown                                                    |
-| `SABOTAGE_NOT_ACTIVE`      | repair_sabotage                                          | Sabotage existiert nicht oder ist nicht broken                                  |
-| `NO_PANEL`                 | repair_sabotage                                          | Sabotage hat kein Repair-Panel auf der Map                                      |
-| `OUT_OF_RANGE`             | repair_sabotage, report_body                             | Spieler nicht in Reichweite                                                     |
-| `COMMS_DOWN`               | trigger_sabotage                                         | `comms_outage` blockt andere Sabotagen                                          |
-| `NOT_NEAR_OBJECT`          | trigger_sabotage                                         | Tier 2.7 rework: Chaos nicht in 60-px-Reichweite eines passenden Object-Anchors |
-| `NO_ABILITY`               | use_ability                                              | Rolle hat keine aktive Fähigkeit                                                |
-| `ABILITY_ALREADY_USED`     | use_ability                                              | Tier 3.5: Ability ist 1×/Runde                                                  |
-| `NO_VENT_NEARBY`           | use_vent                                                 | Spieler steht an keinem Vent                                                    |
-| `UNKNOWN_TARGET`           | use_vent, trigger_takedown                               | Target-Vent oder -Spieler unbekannt / nicht verbunden                           |
-| `TARGET_ELIMINATED`        | trigger_takedown                                         | Target ist schon tot                                                            |
-| `TOO_FAR`                  | trigger_takedown                                         | Target ausserhalb 40 px                                                         |
-| `TAKEDOWN_ON_COOLDOWN`     | trigger_takedown                                         | Take-Down-Cooldown noch aktiv                                                   |
-| `UNKNOWN_BODY`             | report_body                                              | Body-ID unbekannt                                                               |
-| `NOT_IN_WAR_ROOM`          | call_emergency_meeting                                   | Spieler nicht im War Room                                                       |
-| `NO_MEETING_LEFT`          | call_emergency_meeting                                   | Spieler hat sein einziges Meeting verbraucht                                    |
-| `CANNOT_VOTE`              | cast_vote, skip_vote                                     | Voter nicht lebend                                                              |
-| `INVALID_TARGET`           | cast_vote                                                | Target unbekannt oder eliminiert                                                |
-| `NO_COLORS`                | intern                                                   | sollte nie passieren — Color-Palette < MAX_PLAYERS                              |
-| `NO_ROLE`                  | intern                                                   | `private_role_for` aufgerufen bevor Rollen verteilt waren                       |
+| Code                       | Wo                                                                        | Bedeutung                                                                     |
+| -------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `BAD_MESSAGE`              | jeder Handler                                                             | Pydantic-Validation fehlgeschlagen - Payload entspricht nicht dem Schema      |
+| `ROOM_FULL`                | join_room                                                                 | Mehr als 12 Spieler im Raum                                                   |
+| `NAME_TAKEN`               | join_room                                                                 | Name in diesem Raum bereits vergeben                                          |
+| `REJOIN_NOT_AVAILABLE`     | rejoin                                                                    | Raum oder Spieler-ID unbekannt, Token falsch oder fehlt, Grace-Period vorbei  |
+| `NOT_HOST`                 | start_game, return_to_lobby, abort_round, select_map, add_bot, remove_bot | Aktion erfordert Host                                                         |
+| `WRONG_PHASE`              | viele                                                                     | Aktion in falscher Phase versucht                                             |
+| `NOT_ENOUGH_PLAYERS`       | start_game                                                                | Weniger als 4 Spieler ohne `demo`-Flag                                        |
+| `UNKNOWN_MAP`              | select_map                                                                | Map-ID nicht im Registry                                                      |
+| `UNKNOWN_TASK`             | task_hold_start                                                           | Task-ID nicht in Map                                                          |
+| `TASK_ON_COOLDOWN`         | task_hold_start                                                           | Task aktuell im Cooldown                                                      |
+| `TASK_TOO_FAR`             | task_hold_start                                                           | Spieler nicht innerhalb 70 px                                                 |
+| `MINI_GAME_ALREADY_ACTIVE` | task_hold_start                                                           | Spieler hat bereits eine Mini-Game-Session offen                              |
+| `UNKNOWN_MINI_GAME`        | task_hold_start                                                           | `mini_game`-Feld der Task verweist auf nicht-registrierte ID                  |
+| `NO_ACTIVE_MINI_GAME`      | mini_game_input                                                           | Spieler hat keine Mini-Game-Session                                           |
+| `UNKNOWN_ACTION`           | mini_game_input (plugin)                                                  | Plugin kennt diese Action nicht                                               |
+| `INVALID_PARAMS`           | mini_game_input (plugin)                                                  | Plugin-Params fehlen/falsch                                                   |
+| `UNKNOWN_TEST`/`_NODE`/... | mini_game_input (plugin)                                                  | plugin-spezifische ID-Fehler                                                  |
+| `PLAYER_ELIMINATED`        | task_hold_start, trigger_sabotage, trigger_takedown, ...                  | Spieler ist `isAlive=false`                                                   |
+| `UNKNOWN_PLAYER`           | trigger_sabotage, trigger_takedown, repair_sabotage, ...                  | Spieler-Session nicht gefunden                                                |
+| `NOT_CHAOS_AGENT`          | trigger_sabotage, trigger_takedown, use_vent                              | Spieler ist nicht im Chaos-Team                                               |
+| `UNKNOWN_SABOTAGE`         | trigger_sabotage, repair_sabotage                                         | Sabotage-ID unbekannt                                                         |
+| `SABOTAGE_ON_COOLDOWN`     | trigger_sabotage                                                          | Sabotage aktuell im Cooldown                                                  |
+| `SABOTAGE_NOT_ACTIVE`      | repair_sabotage                                                           | Hier ist gerade nichts kaputt                                                 |
+| `NO_PANEL`                 | trigger_sabotage                                                          | Map ohne zwei erreichbare Hotfix-Punkte (nur kaputte Editor-Maps)             |
+| `OUT_OF_RANGE`             | trigger_takedown, report_body                                             | Nicht in Reichweite, bei Take-Downs auch: Wand dazwischen oder unentdeckt tot |
+| `COMMS_DOWN`               | trigger_sabotage                                                          | `comms_outage` blockt andere Sabotagen                                        |
+| `NOT_NEAR_OBJECT`          | trigger_sabotage                                                          | Chaos nicht in 70 px Reichweite eines passenden Object-Anchors                |
+| `NO_ABILITY`               | use_ability                                                               | Rolle hat keine aktive Fähigkeit                                              |
+| `ABILITY_ALREADY_USED`     | use_ability                                                               | Tier 3.5: Ability ist 1×/Runde                                                |
+| `NOTHING_TO_REPRODUCE`     | use_ability                                                               | QA: in dieser Runde wurde noch nichts sabotiert, Ability nicht verbraucht     |
+| `NO_VENT_NEARBY`           | use_vent                                                                  | Spieler steht an keinem Vent                                                  |
+| `UNKNOWN_TARGET`           | trigger_takedown                                                          | Spieler unbekannt oder nicht verbunden                                        |
+| `UNKNOWN_VENT`             | use_vent                                                                  | Target-Vent unbekannt                                                         |
+| `VENT_NOT_CONNECTED`       | use_vent                                                                  | Target-Vent nicht mit der Source verbunden                                    |
+| `TARGET_ELIMINATED`        | trigger_takedown                                                          | Tod des Targets ist öffentlich bekannt                                        |
+| `TOO_FAR`                  | repair_sabotage                                                           | Zu weit weg vom Panel oder Hotfix-Punkt                                       |
+| `TAKEDOWN_ON_COOLDOWN`     | trigger_takedown                                                          | Take-Down-Cooldown noch aktiv                                                 |
+| `UNKNOWN_BODY`             | report_body                                                               | Body-ID unbekannt                                                             |
+| `NOT_IN_WAR_ROOM`          | call_emergency_meeting                                                    | Spieler nicht im War Room                                                     |
+| `NO_MEETING_LEFT`          | call_emergency_meeting                                                    | Spieler hat sein einziges Meeting verbraucht                                  |
+| `CANNOT_VOTE`              | cast_vote, skip_vote                                                      | Voter nicht lebend                                                            |
+| `INVALID_TARGET`           | cast_vote, trigger_takedown                                               | Target unbekannt oder eliminiert; beim Take-Down man selbst oder Chaos        |
+| `NO_COLORS`                | intern                                                                    | sollte nie passieren - Color-Palette < MAX_PLAYERS                            |
+| `NO_ROLE`                  | intern                                                                    | `private_role_for` aufgerufen bevor Rollen verteilt waren                     |
+| `MESSAGE_TOO_LARGE`        | jeder Frame                                                               | Über 8192 Zeichen oder kein Text-Frame                                        |
+| `INTERNAL`                 | jeder Handler                                                             | Fehler im Server, die Verbindung bleibt bestehen                              |
+| `INVALID_NAME`             | join_room                                                                 | Name leer nach dem Bereinigen                                                 |
+| `INVALID_ROOM_CODE`        | join_room                                                                 | Nicht 1 bis 12 Zeichen aus A-Z und 0-9                                        |
+| `ROUND_RUNNING`            | join_room                                                                 | Runde läuft, Beitritt erst danach                                             |
+| `TOO_MANY_ROOMS`           | join_room                                                                 | 12 offene Räume von einer Adresse                                             |
+| `TOO_MANY_CONNECTIONS`     | Verbindungsaufbau                                                         | 60 Verbindungen von einer Adresse, danach Close 4003                          |
+| `PLAYER_OFFLINE`           | start_game                                                                | Jemand in der Lobby ist gerade getrennt                                       |
+| `SERVER_BUSY`              | start_game                                                                | Zu viele laufende Runden                                                      |
+| `SEAT_TAKEN_OVER`          | ohne Anfrage                                                              | Platz läuft in einer neuen Verbindung weiter, danach Close 4001               |
+| `ROOM_CLOSED`              | ohne Anfrage                                                              | 30 Minuten ohne Aktion, danach Close 4002                                     |
+| `IDLE`                     | ohne Anfrage                                                              | 10 Minuten in keinem Raum, danach Close 4004                                  |
+| `SERVER_FULL`              | join_room                                                                 | 200 Räume gleichzeitig                                                        |
+| `TOO_MANY_BOTS`            | add_bot                                                                   | Mehr als 9 Bots                                                               |
+| `CHAT_NOT_ALLOWED`         | send_chat                                                                 | Lebende chatten nicht während PLAYING und VERDICT                             |
+| `CHAT_RATE_LIMIT`          | send_chat                                                                 | Mehr als eine Nachricht pro Sekunde                                           |
+| `UNKNOWN_EMOTE`            | send_emote                                                                | Emote-Id unbekannt                                                            |
+| `MELTDOWN_ACTIVE`          | trigger_sabotage, call_emergency_meeting, use_ability                     | Kernschmelze läuft                                                            |
+| `SABOTAGE_NOT_REPAIRABLE`  | repair_sabotage                                                           | Diese Sabotage hat nichts zu reparieren                                       |
 
 ---
 
 ## 7. Konstanten und Defaults
 
-| Konstante                                            | Wert                   | Wo                                                     |
-| ---------------------------------------------------- | ---------------------- | ------------------------------------------------------ |
-| Tick-Frequenz                                        | 20 Hz                  | `app/main.py:TICK_HZ`                                  |
-| Map-Groesse (Default-Map)                            | 4800 × 3200 px         | `maps/default.json`                                    |
-| Player-Speed normal                                  | 300 px/s               | `app/game/sabotages.py:NORMAL_SPEED`                   |
-| Player-Speed slow (Coffee=0 oder Mandatory)          | herabgesetzt           | `app/game/sabotages.py`                                |
-| Player-Kollisions-Radius                             | 20 px                  | `app/game/walls.py:PLAYER_COLLISION_RADIUS`            |
-| Task-Interaction-Radius                              | 40 px                  | `app/game/tasks.py:TASK_INTERACTION_RADIUS`            |
-| Sabotage-Panel-Interaction-Radius                    | 50 px                  | `app/game/tasks.py:SABOTAGE_PANEL_INTERACTION_RADIUS`  |
-| Vent-Interaction-Radius                              | 50 px                  | `app/game/tasks.py:VENT_INTERACTION_RADIUS`            |
-| Sabotage-Object-Interaction-Radius (Tier 2.7 rework) | 60 px                  | `app/game/tasks.py:SABOTAGE_OBJECT_INTERACTION_RADIUS` |
-| Coffee-Energy Decay (Tier 3.5)                       | 1.4/s × Rolle-Modifier | `app/game/game_room.py:_tick_coffee_energy`            |
-| Take-Down-Radius                                     | 40 px                  | `app/game/game_room.py:TAKEDOWN_RADIUS`                |
-| Take-Down-Cooldown                                   | 25 s                   | `app/game/game_room.py:TAKEDOWN_COOLDOWN`              |
-| Task-Respawn-Cooldown                                | 8 s                    | `app/game/tasks.py:TASK_RESPAWN_COOLDOWN`              |
-| Round-Timer                                          | 900 s                  | `app/game/game_room.py:ROUND_SECONDS`                  |
-| Meeting-Dauer                                        | 60 s                   | `app/game/game_room.py:MEETING_DURATION_SECONDS`       |
-| Mandatory-Meeting-Slow                               | 5 s                    | `app/game/sabotages.py:MEETING_DURATION`               |
-| Reconnect-Grace                                      | 30 s                   | `app/game/game_room.py:RECONNECT_GRACE_SECONDS`        |
-| MAX_PLAYERS                                          | 12                     | `app/game/game_room.py:MAX_PLAYERS`                    |
-| Multi-Chaos-Schwelle                                 | 7 Spieler → 2 Chaos    | `app/game/game_room.py` (Rollen-Verteilung)            |
+| Konstante                                            | Wert                                                   | Wo                                                     |
+| ---------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
+| Tick-Frequenz                                        | 20 Hz                                                  | `app/main.py:TICK_HZ`                                  |
+| Default-Map                                          | `office_complex`, 6400 × 3800 px                       | `app/game/game_map.py:DEFAULT_MAP_ID`                  |
+| Player-Speed normal                                  | 300 px/s                                               | `app/game/sabotages.py:NORMAL_SPEED`                   |
+| Player-Speed slow (Coffee=0 oder Mandatory)          | herabgesetzt                                           | `app/game/sabotages.py`                                |
+| Player-Kollisions-Radius                             | 20 px                                                  | `app/game/walls.py:PLAYER_COLLISION_RADIUS`            |
+| Task-Interaction-Radius                              | 70 px                                                  | `app/game/tasks.py:TASK_INTERACTION_RADIUS`            |
+| Sabotage-Panel-Interaction-Radius                    | 70 px                                                  | `app/game/tasks.py:SABOTAGE_PANEL_INTERACTION_RADIUS`  |
+| Vent-Interaction-Radius                              | 70 px                                                  | `app/game/tasks.py:VENT_INTERACTION_RADIUS`            |
+| Sabotage-Object-Interaction-Radius (Tier 2.7 rework) | 70 px                                                  | `app/game/tasks.py:SABOTAGE_OBJECT_INTERACTION_RADIUS` |
+| Coffee-Energy Decay (Tier 3.5)                       | 100/240 pro s × Rolle-Modifier (voll bis leer 4 min)   | `app/game/balance.py:COFFEE_SECONDS_PER_CUP`           |
+| Take-Down-Radius                                     | 64 px                                                  | `app/game/balance.py`                                  |
+| Take-Down-Cooldown                                   | 25 s, mindestens 15 s zu Rundenstart und nach Meetings | `app/game/balance.py`                                  |
+| Task-Respawn-Cooldown                                | 20 s                                                   | `app/game/balance.py:TASK_RESPAWN_COOLDOWN`            |
+| Release-Fortschritt pro Task                         | Wert der Definition, ab 4 Release-Spielern weniger     | `app/game/controllers/tasks.py:release_gain`           |
+| Round-Timer                                          | 900 s                                                  | `app/game/game_room.py:ROUND_SECONDS`                  |
+| Meeting-Dauer                                        | 60 s                                                   | `app/game/balance.py`                                  |
+| Sichtradius Release / Chaos / Release bei Licht-Aus  | 700 / 780 / 220 px                                     | `app/game/balance.py`                                  |
+| Kernschmelze: Dauer / Cooldown / Startsperre         | 60 / 120 / 45 s                                        | `app/game/balance.py`                                  |
+| Kernschmelze: Haltezeit / Radius / erste Flut, Takt  | 12 s / 60 px / 5, 10 s                                 | `app/game/balance.py`                                  |
+| Emote-Dauer                                          | 2,5 s                                                  | `app/game/balance.py`                                  |
+| MIN_PLAYERS_TO_START                                 | 4                                                      | `app/game/game_room.py`                                |
+| Laufende Runden gleichzeitig                         | 25 (`MCM_MAX_RUNNING_ROUNDS`)                          | `app/main.py`                                          |
+| MAX_ROOMS / MAX_BOTS_PER_ROOM                        | 200 / 9                                                | `app/main.py`                                          |
+| Mandatory-Meeting-Slow                               | 5 s                                                    | `app/game/sabotages.py:MEETING_DURATION`               |
+| Reconnect-Grace                                      | 30 s                                                   | `app/game/game_room.py:RECONNECT_GRACE_SECONDS`        |
+| MAX_PLAYERS                                          | 12                                                     | `app/game/game_room.py:MAX_PLAYERS`                    |
+| Multi-Chaos-Schwelle                                 | 7 Spieler → 2 Chaos                                    | `app/game/game_room.py` (Rollen-Verteilung)            |
 
 ---
 
 ## 8. Beispiel-Sequenzen
 
-### 8.1 Volle Lobby-Phase, 3 Spieler
+### 8.1 Volle Lobby-Phase, 3 Spieler und ein Bot
 
 ```text
 Alice connects -> join_room("ABCD", "Alice")
-                  <-- room_joined(roomCode=ABCD, playerId=A, isHost=true, map=...)
-                  <-- lobby_state(players=[Alice], availableMaps=[...], selectedMapId="default")
+                  <-- room_joined(roomCode=ABCD, playerId=A, rejoinToken=..., isHost=true, map=...)
+                  <-- lobby_state(players=[Alice], availableMaps=[...], selectedMapId="office_complex")
 
 Bob connects   -> join_room("ABCD", "Bob")
-                  <-- room_joined(roomCode=ABCD, playerId=B, isHost=false, map=...)
+                  <-- room_joined(roomCode=ABCD, playerId=B, rejoinToken=..., isHost=false, map=...)
 Alice + Bob    <-- lobby_state(players=[Alice, Bob], ...)
 
-Alice (host)   -> select_map({ mapId: "office_v2" })
-A+B            <-- lobby_state(players=[...], selectedMapId="office_v2", map={...})
+Alice (host)   -> select_map({ mapId: "datacenter" })
+A+B            <-- lobby_state(players=[...], selectedMapId="datacenter", map={...})
 
 Carol joins    -> join_room("ABCD", "Carol")
-                  <-- room_joined(roomCode=ABCD, playerId=C, isHost=false, map=<office_v2>)
+                  <-- room_joined(roomCode=ABCD, playerId=C, rejoinToken=..., isHost=false, map=<datacenter>)
 A+B+C          <-- lobby_state(players=[Alice, Bob, Carol], ...)
+
+Alice          -> add_bot({})
+A+B+C          <-- lobby_state(players=[Alice, Bob, Carol, Bot-Promptly], ...)
 
 Alice          -> start_game({})
                   <-- private_role to Alice (developer)
                   <-- private_role to Bob   (vibe_coder)
                   <-- private_role to Carol (developer)
 A+B+C          <-- game_state(phase=playing, ...)
-                  ... (jetzt 20 Hz game_state, plus private_state nur an Bob) ...
+                  ... (jetzt 20 Hz game_state, plus private_state an jeden) ...
 ```
 
 ### 8.2 Sabotage + Repair-Panel
@@ -836,7 +1030,7 @@ Bob (chaos)   -> trigger_sabotage("lights_out")
                  -> server: sabotage active, lightsOff=true, cooldown 60s
 all           <-- game_state(lightsOff=true, sabotages=[{lights_out, active=true, cd=60}, ...])
 
-Carol laeuft zum Server-Room, nahe Repair-Panel
+Carol läuft zum Server-Room, nahe Repair-Panel
               -> repair_sabotage({ sabotageId: "lights_out" })
                  -> server: lights_out cleared
 all           <-- game_state(lightsOff=false, sabotages=[{lights_out, active=false, cd=60}, ...])
@@ -856,7 +1050,7 @@ Carol         <-- mini_game_state({ taskId, view={...connections={s0:d2}...} })
               ... drei weitere correct connects ...
 Carol         <-- mini_game_completed({ taskId, success=true, reason="solved" })
                  -> server: pipeline_stability += 15, task auf cooldown
-all           <-- game_state(pipelineStability=95, tasks=[{repair_deployment, status=cooldown, cd=8}, ...])
+all           <-- game_state(pipelineStability=95, tasks=[{repair_deployment, status=cooldown, cd=20}, ...])
 ```
 
 ### 8.4 Take-Down → Body → Report → Voting
@@ -866,12 +1060,13 @@ Bob (chaos) sieht Alice allein im Server-Room
               -> trigger_takedown({ targetPlayerId: A })
                  -> server: Alice.isAlive=false, body created, takedown cooldown 25s
 Bob           <-- private_state({ takedownCooldownRemaining: 25.0 })
-all alive     <-- game_state(players=[Bob, Carol, ...] without Alice, bodies=[{id=body_..., x, y, color, victimName="Alice"}])
-Alice (ghost) <-- game_state(players=[Bob, Carol, Alice(isAlive=false), ...] full roster)
+in Sicht      <-- game_state(players=[Bob, ...] ohne Alice, bodies=[{id, x, y, color, victimName="Alice"}], roster: Alice isAlive=true)
+alle anderen  <-- game_state unverändert (bodies=[], roster: Alice isAlive=true)
+Alice (ghost) <-- game_state(alle Spieler, alle Leichen, roster: Alice isAlive=false)
 
-Carol stolpert ueber Body
+Carol stolpert über Body
               -> report_body({ bodyId: "body_..." })
-                 -> server: phase=MEETING, body removed
+                 -> server: phase=MEETING, alle in den War Room, Leichen weg, Tode öffentlich
 all           <-- game_state(phase=meeting, meeting={...60s, votesCount={}, alreadyVoted=[]}, bodies=[])
 
 Carol         -> cast_vote({ targetPlayerId: B })
@@ -880,12 +1075,27 @@ all           <-- game_state(meeting.votesCount={B:1}, alreadyVoted=[Carol])
 Bob           -> skip_vote({})
 all           <-- game_state(meeting.votesCount={B:1, "":1}, alreadyVoted=[Carol, Bob])
 
-(Timer abgelaufen ODER alle voted) -> server resolves
+(Timer abgelaufen ODER alle verbundenen Lebenden haben abgestimmt) -> server resolves
+all           <-- game_state(phase=verdict, meeting=null, players=[...], roster: Bob isAlive=false)
 all           <-- voting_result({ removedPlayerId: B, removedPlayerName: "Bob", wasChaosAgent: true, tie: false, skipped: false })
-all           <-- game_state(phase=playing, players=[..., {Bob isAlive=false}, ...])
+              -> 5,5 s Pause, in denen alles steht
               -> server checks: alle Chaos eliminiert -> release_team gewinnt
-all           <-- game_state(phase=ended, ...)
+                 (sonst: game_state(phase=playing, ...))
+all           <-- game_state(phase=ended, finalSummary={...}, ...)
 all           <-- game_ended({ winner: "release_team", reason: "Alle Chaos-Agenten wurden enttarnt.", players: [...mit Rollen...] })
+```
+
+### 8.5 Kernschmelze
+
+```text
+Bob (chaos) am Monitoring-Panel
+              -> trigger_sabotage({ sabotageId: "prod_meltdown" })
+all           <-- game_state(meltdown={remainingSeconds=60, points=[A, B], floodedRooms=[]})
+Carol an A    -> repair_sabotage({ sabotageId: "prod_meltdown" })
+all           <-- game_state(meltdown={points=[{A, latched=true, expiresIn=12.0}, {B, latched=false}], ...})
+              ... nach 10 s: floodedRooms=["kitchen"] ...
+Dave an B     -> repair_sabotage({ sabotageId: "prod_meltdown" })   (solange A noch gehalten ist)
+all           <-- game_state(meltdown=null)
 ```
 
 ---
@@ -894,11 +1104,11 @@ all           <-- game_ended({ winner: "release_team", reason: "Alle Chaos-Agent
 
 Aktuell **kein** Versions-Header in den Messages. Wenn das Protokoll breaking-changes bekommt:
 
-1. Ein neues `protocol_version`-Feld in `room_joined` einfuehren
-2. Server unterstuetzt die letzten N Versionen via Branching
+1. Ein neues `protocol_version`-Feld in `room_joined` einführen
+2. Server unterstützt die letzten N Versionen via Branching
 3. Old clients sehen `error{code: "PROTOCOL_VERSION_MISMATCH"}`
 
-Bis dahin: Server und Client muessen vom gleichen Commit gebaut werden. Browser-Client bezieht JS direkt vom Server (`/static/main.js`), also synchron. Godot-Client wird Tier 4 — zu dem Zeitpunkt sollte spaetestens das Versions-Feld kommen.
+Bis dahin: Server und Client müssen vom gleichen Commit gebaut werden. Browser-Client bezieht JS direkt vom Server (`/static/main.js`), also synchron. Der Godot-Web-Export liegt im selben Image.
 
 ---
 
@@ -931,6 +1141,7 @@ func _handle_message(msg):
     match msg.type:
         "room_joined":
             _player_id = msg.payload.playerId
+            _rejoin_token = msg.payload.rejoinToken
             _room_code = msg.payload.roomCode
             _map = msg.payload.map
         "lobby_state":
@@ -940,7 +1151,7 @@ func _handle_message(msg):
             # store role, show available sabotages if chaos
             pass
         "private_state":
-            # update take-down cooldown HUD (chaos only)
+            # own coffee, vision radius, take-down cooldown, chaosMates
             pass
         "game_state":
             # update tilemap (only on map change), players, tasks,
@@ -953,6 +1164,8 @@ func _handle_message(msg):
             _update_mini_game(msg.payload)
         "mini_game_completed":
             _close_mini_game(msg.payload)
+        "chat_message":
+            _add_chat_line(msg.payload)
         "voting_result":
             # show toast 5s
             pass
@@ -971,7 +1184,9 @@ func join_room(code: String, name: String):
 
 func rejoin():
     # call after a transient disconnect; server holds the slot 30s
-    send("rejoin", {"roomCode": _room_code, "playerId": _player_id})
+    send("rejoin", {
+        "roomCode": _room_code, "playerId": _player_id, "rejoinToken": _rejoin_token,
+    })
 
 func send_input(up: bool, down: bool, left: bool, right: bool):
     send("player_input", {"up": up, "down": down, "left": left, "right": right})
@@ -981,4 +1196,4 @@ func _open_mini_game(payload):
     pass
 ```
 
-Der Godot-Client unter `godot-3d/` implementiert dieses Protokoll bereits zum Großteil (Tier 4.x in Arbeit). Der Browser-Client (`static/`) bleibt parallel die Referenz-Implementierung jedes Frame-Typs — beide werden gegen denselben Server getestet.
+Der Godot-Client unter `godot-3d/` ist der Hauptclient, der Browser-Client (`static/`) die leichte Variante. Beide sprechen dasselbe Protokoll gegen denselben Server.

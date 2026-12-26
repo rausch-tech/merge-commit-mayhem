@@ -1,4 +1,4 @@
-// Tier 3.7 — ReleaseNotes renderer (write_release_notes task).
+// ReleaseNotes renderer (write_release_notes task).
 //
 // View shape (server public_view):
 //   { commits: [{id, message, assigned}], categories, totalCommits,
@@ -8,7 +8,7 @@
 // durch (None → feature → bugfix → breaking → noprod → None …).
 // Submit-Button ist erst aktiv wenn alle Commits zugewiesen sind.
 // Server validiert beim Submit; bei Fehler droppt er alle Zuweisungen
-// (Soft-Reset) — der Client sieht das per onUpdate.
+// (Soft-Reset), der Client sieht das per onUpdate.
 
 const CATEGORY_LABEL = {
   feature: "Feature",
@@ -34,12 +34,12 @@ export class ReleaseNotesRenderer {
   }
 
   onStart(view) {
-    this.root.innerHTML = "";
+    this.root.replaceChildren();
     this.root.classList.add("mini-game-release-root");
     this.descEl = document.createElement("p");
     this.descEl.className = "mini-game-progress";
     this.descEl.textContent =
-      "Sortiere jeden Commit in eine Kategorie. Klick wechselt durch Feature → Bugfix → Breaking → Don't mention.";
+      "Sortiere jeden Commit in eine Kategorie. Klick wechselt durch: Feature, Bugfix, Breaking, Don't mention.";
     this.root.appendChild(this.descEl);
 
     this.listEl = document.createElement("ol");
@@ -62,7 +62,7 @@ export class ReleaseNotesRenderer {
     if (!this.listEl) return;
     this.descEl.textContent = `Sortiere jeden Commit (${view.assignedCount} / ${view.totalCommits} zugewiesen).`;
 
-    this.listEl.innerHTML = "";
+    this.listEl.replaceChildren();
     for (const commit of view.commits) {
       const li = document.createElement("li");
       li.className = "mini-game-release-row";

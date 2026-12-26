@@ -1,7 +1,7 @@
 # Merge Conflict Mayhem
 
 <p align="center">
-  <img src="images/cover.png" alt="Merge Conflict Mayhem — Lunch Break Edition" width="420">
+  <img src="images/cover.png" alt="Merge Conflict Mayhem - Lunch Break Edition" width="420">
 </p>
 
 <p align="center">
@@ -9,16 +9,19 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/rausch-tech/merge-commit-mayhem?color=blue" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/python-3.12-blue?logo=python&logoColor=white" alt="Python 3.12">
   <img src="https://img.shields.io/badge/godot-4.6-478CBF?logo=godotengine&logoColor=white" alt="Godot 4.6">
-  <a href="https://prod-is-lava.dev"><img src="https://img.shields.io/badge/live-prod--is--lava.dev-success" alt="Live demo"></a>
+  <a href="https://prod-is-lava.dev"><img src="https://img.shields.io/badge/web-prod--is--lava.dev-orange" alt="prod-is-lava.dev"></a>
 </p>
 
 Ein Among-Us-artiges Social-Deduction-Game für Tech-Teams. Statt Raumstation: ein Software-Büro mitten im Release. Statt Crewmates und Imposter: Release-Team und Chaos-Agenten. Mit der Mechanik-Klarheit von Among Us und der Insider-Komik eines Engineering-Teams in der Krise.
 
 ## Jetzt spielen
 
-**Live (Test-Server):** **https://prod-is-lava.dev** — Browser-Client direkt unter `/`, Godot-3D-Web-Client unter `/godot/`. Beide gegen denselben FastAPI-Backend.
+Am schnellsten lokal, siehe Schnellstart. Die öffentliche Adresse ist **https://prod-is-lava.dev**. Sie zieht gerade auf einen neuen Host um; bis das abgeschlossen ist, ist Version 2 dort nicht erreichbar.
 
-Beide Clients sind feature-vollständig (8 Mini-Games, Sabotagen, Meeting+Voting, Among-Us-Mechaniken, AI-NPC-Bots). Live-Test-Sweep mit echten Spielern steht noch aus — siehe [`docs/ROADMAP.md`](docs/ROADMAP.md) für den aktuellen Stand.
+- **3D-Client (Hauptclient):** `/godot/`, gebaut mit Godot, läuft im Browser.
+- **Leichte 2D-Version:** `/play`, sofort geladen, auch auf dem Handy.
+
+Beide spielen auf demselben Server, auch gemischt in einem Raum. Ein Klick auf „Solo gegen Bots" startet eine Runde allein: Die Bots arbeiten, reden im Meeting mit und können selbst Chaos-Agent sein. Eine Runde mit mehreren echten Spielern steht für Version 2 noch aus, der Stand steht in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Schnellstart
 
@@ -31,57 +34,58 @@ uv sync
 uv run uvicorn app.main:app --reload
 ```
 
-Danach http://localhost:8000 im Browser öffnen.
+Danach http://localhost:8000 im Browser öffnen. Den 3D-Client unter `/godot/` gibt es erst nach einem Web-Export (`scripts/godot-web-export.sh`, braucht Godot 4.6); ohne ihn führen die Links zur 2D-Version.
 
-### Alleine testen (Demo-Mode)
+### Alleine testen
 
-In der Lobby gibt's eine Checkbox „Demo-Mode". Damit kannst du allein eine Runde starten — du wirst automatisch zum Chaos-Agent und siehst die Sabotage-UI. Alternativ kannst du als Host KI-Bots in die Lobby einladen ("+ Bot hinzufügen"), die heuristisch oder LLM-getrieben mitspielen.
+„Solo gegen Bots" füllt den Raum mit fünf Bots und startet sofort. Wer die Chaos-Seite üben will, hakt in der Lobby den Übungsmodus an und ist dann sicher Chaos-Agent.
 
 ### Mit anderen testen
 
-Drei Browser-Tabs (oder echte Geräte im selben Netz) öffnen, je einen Namen + denselben Raumcode eingeben (z. B. `ABCD`), joinen. Der erste Spieler ist Host, sieht „Runde starten". Nach Start bewegen alle sich mit WASD oder Pfeiltasten.
+Raum erstellen und den Einladungslink verschicken, oder mehrere Tabs mit demselben Raumcode öffnen. Ab vier Spielern geht es los, Bots zählen mit. Der erste Spieler ist Host und startet die Runde.
 
 ## Tests
 
 ```bash
-uv run pytest          # 717 Backend-Tests, 92% coverage auf app/game/
-npx vitest run         # 109 Frontend-Tests
-scripts/godot-check.sh # 22 GDScript-Parse-Checks
+uv run pytest          # Backend, Coverage-Gate 88 % auf app/game/ in CI
+npx vitest run         # Frontend und Map-Editor
+scripts/godot-check.sh # prüft, ob alle GDScripts laden
 ```
 
 ## Stack
 
-| Layer          | Tech                                                        |
-| -------------- | ----------------------------------------------------------- |
-| Backend        | Python 3.12, FastAPI, Pydantic v2, asyncio, WebSockets      |
-| Browser-Client | Vanilla JS + Canvas                                         |
-| 3D-Client      | Godot 4.6, GDScript, KayKit-Assets (CC0)                    |
-| Maps + Assets  | JSON + GLTF, alle als Daten im Repo                         |
-| AI-NPC-Bots    | Optional via Anthropic Claude API (heuristic-only fallback) |
-| Deploy         | EC2 (t4g.nano), Caddy, GitHub Actions                       |
+| Layer         | Tech                                                   |
+| ------------- | ------------------------------------------------------ |
+| Backend       | Python 3.12, FastAPI, Pydantic v2, asyncio, WebSockets |
+| 3D-Client     | Godot 4.6, GDScript, WebGL 2, KayKit-Assets (CC0)      |
+| 2D-Client     | Vanilla JS + Canvas                                    |
+| Maps + Assets | JSON + GLTF, alle als Daten im Repo                    |
+| Bots          | Heuristik, optional mit LLM für die Aufgabenwahl       |
+| Deploy        | Docker-Image via GitHub Actions + ghcr.io, Coolify     |
 
 ## Architektur (kurz)
 
 - **Backend autoritativ:** FastAPI + WebSockets. Server hält allen Spielzustand, rechnet Positionen, verteilt Rollen, prüft Win-Conditions.
-- **Browser-Client:** Vanilla JS + Canvas. Sendet Input-State, rendert empfangene Snapshots. Keine Spiellogik im Browser.
-- **Godot-3D-Client (`godot-3d/`):** Godot 4.6, gleicher WebSocket-Vertrag wie der Browser-Client. 3D-Render mit echten KayKit-Assets, holt Map + Kinds-Registry zur Laufzeit vom Backend.
+- **Sicht ist Server-Sache:** Wer außer Sicht ist, steht gar nicht erst im Snapshot. Mitlesen im Browser bringt nichts.
+- **3D-Client (`godot-3d/`):** Godot 4.6, holt Map + Kinds-Registry zur Laufzeit vom Backend.
+- **2D-Client (`static/`):** Vanilla JS + Canvas, keine Build-Pipeline. Keine Spiellogik im Browser.
 - **Map als Daten:** `maps/*.json` ist Single Source of Truth für Räume, Türen, Spawns, Task-Anker, Möbel. Vom Server validiert + an Client geschickt. `maps/kinds.json` ist die zentrale Registry für MapObject-Typen (Desk, Server-Rack, …) inklusive Asset-Pfade pro Client.
 - **Wire-Format:** JSON über WebSocket, camelCase, client-agnostisch. Browser- und Godot-Client teilen sich denselben Server.
 
 ## Mehr Doku
 
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — der vollständige Plan: Vision, Stand, Tier 0–7
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Backend-Innenleben, Tick-Loop, Controller-Layout
-- [`docs/PROTOCOL.md`](docs/PROTOCOL.md) — vollständiger WebSocket-Vertrag
-- [`docs/maps.md`](docs/maps.md) — Map-JSON-Schema + MapObject-Kinds
-- [`docs/GODOT_HANDOFF.md`](docs/GODOT_HANDOFF.md) — Onboarding für Godot-Entwickler:innen
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — wie du beitragen kannst
-- [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) — Verhaltensregeln im Projekt
-- [`SECURITY.md`](SECURITY.md) — Sicherheitslücken privat melden
+- [`docs/ROADMAP.md`](docs/ROADMAP.md): der Plan: Vision, Stand, was als Nächstes kommt
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): Backend-Innenleben, Tick-Loop, Controller-Layout
+- [`docs/PROTOCOL.md`](docs/PROTOCOL.md): vollständiger WebSocket-Vertrag
+- [`docs/maps.md`](docs/maps.md): Map-JSON-Schema + MapObject-Kinds
+- [`docs/GODOT_HANDOFF.md`](docs/GODOT_HANDOFF.md): Onboarding für Godot-Entwickler:innen
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): wie du beitragen kannst
+- [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md): Verhaltensregeln im Projekt
+- [`SECURITY.md`](SECURITY.md): Sicherheitslücken privat melden
 
 ## Lizenz
 
-The source code of this project is licensed under the MIT License — see
+The source code of this project is licensed under the MIT License - see
 [`LICENSE`](LICENSE).
 
 Game assets, including logos, artwork, sprites, audio, and branding materials,

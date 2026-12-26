@@ -1,6 +1,6 @@
 // Editor-Slice-2: SelectTool supports drag-to-move on rooms, spawns, task
 // anchors, and map objects. Before the slice the user could only edit
-// positions via the props sidebar — clumsy for layout work.
+// positions via the props sidebar - clumsy for layout work.
 //
 // ObjectTool reads default-size + blocks_movement from KIND_BY_NAME, which
 // post-2026-04-27 comes from /api/kinds. Seed the registry from the

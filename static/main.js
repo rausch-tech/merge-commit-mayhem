@@ -1,626 +1,505 @@
-import { ensureKindsLoaded } from "./kinds.js";
-import { WsClient } from "./ws.js";
+import { WorldActions } from "./actions.js";
+import { Alerts } from "./alerts.js";
+import { playCue, playTaskComplete, wireAudioControls, wireGlobalClickSound } from "./audio.js";
+import { ChatPanel } from "./chat.js";
+import { roomFromSearch } from "./client-links.js";
+import { EmoteBar, EMOTES } from "./emotes.js";
+import { EndscreenOverlay } from "./endscreen.js";
+import { errorText } from "./errors.js";
+import { EventFeed } from "./eventfeed.js";
+import { Hud } from "./hud.js";
 import {
+  attachHotkeys,
   attachInput,
   attachRepairInteraction,
   attachTaskInteraction,
   attachVentInteraction,
 } from "./input.js";
-import { Renderer } from "./render.js";
-import { Hud } from "./hud.js";
-import { TaskList } from "./tasks.js";
-import { SabotagePanel } from "./sabotages.js";
-import { EndscreenOverlay } from "./endscreen.js";
-import { playTaskComplete, wireAudioControls, wireGlobalClickSound } from "./audio.js";
-import { MeetingOverlay, VotingResultToast, EmergencyMeetingBtn } from "./meetings.js";
-import { EventFeed } from "./eventfeed.js";
-import { TakedownButton } from "./takedown.js";
-import { ReportButton } from "./report.js";
+import { ensureKindsLoaded } from "./kinds.js";
+import { LobbyView } from "./lobby.js";
+import { EmergencyMeetingBtn, MeetingOverlay, VotingResultToast } from "./meetings.js";
+import { mateNames, matesLine } from "./mates.js";
 import { InGameMenu } from "./menu.js";
 import { MiniGameModal } from "./minigames/base.js";
-import { TouchControls } from "./touch-controls.js";
+import { Renderer } from "./render.js";
+import { ReportButton } from "./report.js";
 import { RoleIntroModal } from "./role_intro.js";
+import { SabotagePanel } from "./sabotages.js";
+import { clearSession, loadSession, saveSession } from "./session.js";
+import { TakedownButton } from "./takedown.js";
+import { TaskList } from "./tasks.js";
+import { TouchControls } from "./touch-controls.js";
+import { WsClient } from "./ws.js";
 
-// Fire-and-forget: kick off /api/kinds at boot so the renderer has the
-// kind→style mapping ready before the first map frame paints. A network
-// blip leaves drawMapObjects in fallback mode (neutral grey), graceful
-// degradation rather than a crash.
+// Only needed to label kinds the renderer has no drawing for.
 ensureKindsLoaded().catch((err) => {
   // eslint-disable-next-line no-console
-  console.warn("[mcm] /api/kinds not available — neutral fills as fallback:", err);
+  console.warn("[mcm] /api/kinds not available:", err);
 });
-
-const SESSION_KEY = "mcm.session";
-
-function saveSession(roomCode, playerId) {
-  try {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ roomCode, playerId }));
-  } catch {
-    /* ignore quota errors */
-  }
-}
-
-function loadSession() {
-  try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function clearSession() {
-  try {
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    /* ignore */
-  }
-}
 
 const state = {
   playerId: null,
   isHost: false,
   roomCode: null,
   phase: "lobby",
-  players: [],
+  players: [], // only who is in sight
+  roster: [], // everybody, with the publicly known isAlive
   ownRole: null,
+  chaosMates: null, // ids, null until the first private_state of a round
   map: null,
   bodies: [],
+  tasks: [],
   takedownCooldown: 0,
+  abilityUsed: false,
   amDead: false,
-  availableMaps: [],
-  selectedMapId: "",
-  commsDown: false,
+  finalSummary: null,
+  meltdown: null,
 };
 
-const previousTaskStatus = {}; // taskId -> last seen status
-
+const $ = (id) => document.getElementById(id);
 const els = {
-  joinForm: document.getElementById("join-form"),
-  lobbyWaiting: document.getElementById("lobby-waiting"),
-  lobbyRoomCode: document.getElementById("lobby-room-code"),
-  lobbyPlayerList: document.getElementById("lobby-player-list"),
-  btnJoin: document.getElementById("btn-join"),
-  btnStart: document.getElementById("btn-start"),
-  btnAddBot: document.getElementById("btn-add-bot"),
-  botControls: document.getElementById("bot-controls"),
-  demoModeRow: document.getElementById("demo-mode-row"),
-  demoMode: document.getElementById("demo-mode"),
-  mapSelector: document.getElementById("map-selector"),
-  mapDropdown: document.getElementById("map-dropdown"),
-  inputName: document.getElementById("input-name"),
-  inputRoomCode: document.getElementById("input-room-code"),
-  lobbyScreen: document.getElementById("lobby-screen"),
-  gameScreen: document.getElementById("game-screen"),
-  errorBanner: document.getElementById("error-banner"),
-  canvas: document.getElementById("game-canvas"),
-  ghostBanner: document.getElementById("ghost-banner"),
+  lobbyScreen: $("lobby-screen"),
+  gameScreen: $("game-screen"),
+  hud: $("hud"),
+  toast: $("toast"),
+  connection: $("connection-lost"),
+  ghostBanner: $("ghost-banner"),
+  abilityBtn: $("ability-btn"),
 };
 
-const taskSidebarEl = document.getElementById("task-sidebar");
-const taskList = new TaskList(taskSidebarEl);
-
-const eventFeedEl = document.getElementById("event-feed");
-const eventFeed = new EventFeed(eventFeedEl);
-
-const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
-const ws = new WsClient(wsUrl);
+const ws = new WsClient(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
 const hud = new Hud();
-const renderer = new Renderer(els.canvas);
-renderer.start();
+const renderer = new Renderer($("game-canvas"));
+const lobby = new LobbyView(els.lobbyScreen, ws, { onError: showToast });
+const taskList = new TaskList($("task-sidebar"));
+const eventFeed = new EventFeed($("event-feed"));
+const chat = new ChatPanel($("chat"), ws);
+const alerts = new Alerts($("meltdown-banner"), $("panel-alerts"));
+const sabotagePanel = new SabotagePanel($("sabotage-panel"), ws);
+const endscreen = new EndscreenOverlay($("endscreen"), ws);
+const roleIntro = new RoleIntroModal($("role-intro"));
+const meetingOverlay = new MeetingOverlay($("meeting-overlay"), ws);
+const votingResultToast = new VotingResultToast($("voting-result-toast"));
+const emergencyBtn = new EmergencyMeetingBtn($("emergency-meeting-btn"), ws);
+const takedownBtn = new TakedownButton($("takedown-btn"), ws);
+const reportBtn = new ReportButton($("report-btn"), ws);
+const miniGameModal = new MiniGameModal($("mini-game-modal"), ws);
 
-// Initial size + react to window resize. The ResizeObserver also catches
-// the display:none → block transition when the game-screen first appears,
-// which window 'resize' events do not fire for. Without this the canvas
-// backbuffer stays at 1×1 from the lobby and renders nothing.
-const resizeRenderer = () => renderer.resize();
-window.addEventListener("resize", resizeRenderer);
-const canvasResizeObserver = new ResizeObserver(resizeRenderer);
-canvasResizeObserver.observe(els.canvas);
+// --- small helpers ----------------------------------------------------------
 
-const sabotagePanelEl = document.getElementById("sabotage-panel");
-const sabotagePanel = new SabotagePanel(sabotagePanelEl, ws);
-
-const endscreen = new EndscreenOverlay(document.getElementById("endscreen"), ws);
-const roleIntro = new RoleIntroModal(document.getElementById("role-intro"));
-
-// Tier 3.5: Ability button (Coffee Run / Rollback / Standup / Reproduce Bug).
-const abilityBtnEl = document.getElementById("ability-btn");
-if (abilityBtnEl) {
-  abilityBtnEl.addEventListener("click", () => {
-    if (abilityBtnEl.disabled) return;
-    ws.send("use_ability", {});
-  });
+let toastTimer = null;
+function showToast(text, { stays = false } = {}) {
+  els.toast.textContent = text;
+  els.toast.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  if (!stays) toastTimer = setTimeout(() => els.toast.classList.add("hidden"), 4000);
 }
 
-// Tier 3.5: lobby role-preference dropdown.
-const roleDropdownEl = document.getElementById("role-dropdown");
-if (roleDropdownEl) {
-  roleDropdownEl.addEventListener("change", () => {
-    const v = roleDropdownEl.value || null;
-    ws.send("set_preferred_role", { role: v });
-  });
-}
-
-function warRoomBoundsFromMap(map) {
-  if (!map) return null;
-  const room = (map.rooms || []).find((r) => r.id === map.warRoomId);
+function warRoomBounds(map) {
+  const room = (map?.rooms || []).find((r) => r.id === map.warRoomId);
   if (!room) return null;
   return { xMin: room.x, yMin: room.y, xMax: room.x + room.width, yMax: room.y + room.height };
 }
 
-const meetingOverlay = new MeetingOverlay(document.getElementById("meeting-overlay"), ws);
-const votingResultToast = new VotingResultToast(document.getElementById("voting-result-toast"));
-const emergencyBtn = new EmergencyMeetingBtn(document.getElementById("emergency-meeting-btn"), ws);
-const takedownBtn = new TakedownButton(document.getElementById("takedown-btn"), ws);
-const reportBtn = new ReportButton(document.getElementById("report-btn"), ws);
+function setMap(map) {
+  state.map = map;
+  renderer.setMap(map);
+  taskList.setMap(map);
+}
 
-const miniGameModal = new MiniGameModal(document.getElementById("mini-game-modal"), ws);
+function layout() {
+  renderer.insetTop = els.hud.offsetHeight;
+  renderer.resize();
+}
 
-ws.on("mini_game_started", (payload) => miniGameModal.onStarted(payload));
-ws.on("mini_game_state", (payload) => miniGameModal.onState(payload));
-ws.on("mini_game_completed", (payload) => miniGameModal.onCompleted(payload));
+/** Back to a clean slate between rounds; keeps room and identity. */
+function resetRound() {
+  state.phase = "lobby";
+  state.amDead = false;
+  state.ownRole = null;
+  state.chaosMates = null;
+  state.players = [];
+  state.bodies = [];
+  state.tasks = [];
+  state.finalSummary = null;
+  state.meltdown = null;
+  state.abilityUsed = false;
+  renderer.resetRound();
+  els.ghostBanner.classList.add("hidden");
+  alerts.update({ meltdown: null, panels: [], map: state.map, phase: "lobby" });
+  endscreen.hide();
+  meetingOverlay.hide();
+  emergencyBtn.reset();
+  roleIntro.reset();
+  sabotagePanel.setAvailable([]);
+}
 
-const menu = new InGameMenu(
-  document.getElementById("in-game-menu"),
-  document.getElementById("audio-controls"),
-  {
-    onLeave: () => {
-      ws.send("leave_room", {});
-      clearSession();
-      // Reset client state and bring the join form back. The server has
-      // already removed our player record; staying connected on the WS is
-      // fine — the next join_room creates a fresh identity.
-      state.playerId = null;
-      state.isHost = false;
-      state.roomCode = null;
-      state.phase = "lobby";
-      state.players = [];
-      state.ownRole = null;
-      state.map = null;
-      state.bodies = [];
-      state.amDead = false;
-      renderer.setOwnPlayerId(null);
-      renderer.setMap(null);
-      renderer.setPlayers([]);
-      els.gameScreen.classList.add("hidden");
-      els.lobbyScreen.classList.remove("hidden");
-      els.lobbyWaiting.classList.add("hidden");
-      els.joinForm.classList.remove("hidden");
-      els.ghostBanner.classList.add("hidden");
-      endscreen.hide();
-      meetingOverlay.hide();
-      sabotagePanel.setAvailable([]);
-    },
-    onAbort: () => {
-      ws.send("abort_round", {});
-    },
-  }
-);
+const menu = new InGameMenu($("in-game-menu"), $("audio-controls"), {
+  onLeave: () => {
+    ws.send("leave_room", {});
+    clearSession();
+    leaveToStart();
+  },
+  onAbort: () => ws.send("abort_round", {}),
+});
 
-function _refreshMenu(tasks) {
+// The server has already dropped the player record. The socket stays open, the
+// next join_room creates a fresh identity.
+function leaveToStart() {
+  resetRound();
+  Object.assign(state, { playerId: null, isHost: false, roomCode: null, roster: [] });
+  renderer.setOwnPlayerId(null);
+  setMap(null);
+  chat.clear();
+  els.gameScreen.classList.add("hidden");
+  els.lobbyScreen.classList.remove("hidden");
+  lobby.showStart();
+  refreshMenu();
+}
+
+// Close codes after which the seat is gone or was never there. An error frame
+// with the same meaning comes first, but it can get lost.
+const FINAL_CLOSE = {
+  4001: "SEAT_TAKEN_OVER",
+  4002: "ROOM_CLOSED",
+  4003: "TOO_MANY_CONNECTIONS",
+  4004: "IDLE",
+};
+
+/** No reconnect, no memory of the seat, and the reason stays on screen: the
+ * player is probably looking at another window right now. */
+function endConnection(code) {
+  ws.stop();
+  clearSession();
+  if (state.playerId) leaveToStart();
+  els.connection.classList.add("hidden");
+  showToast(errorText({ code }), { stays: true });
+}
+
+function refreshMenu() {
   menu.update({
     inRoom: !!state.playerId,
     isHost: state.isHost,
     phase: state.phase,
     ownRole: state.ownRole,
-    tasks: tasks || [],
+    matesLine: currentMatesLine(),
+    tasks: state.tasks,
   });
 }
 
-function showError(msg) {
-  els.errorBanner.textContent = msg;
-  els.errorBanner.classList.remove("hidden");
-  setTimeout(() => els.errorBanner.classList.add("hidden"), 4000);
+function currentMatesLine() {
+  if (!state.chaosMates) return "";
+  return matesLine(state.ownRole?.team, mateNames(state.chaosMates, state.roster));
 }
 
-function renderLobby() {
-  els.lobbyPlayerList.innerHTML = "";
-  for (const p of state.players) {
-    const li = document.createElement("li");
-    if (p.isBot) li.classList.add("lobby-bot-row");
-    const dot = document.createElement("span");
-    dot.className = "color-dot";
-    dot.style.background = p.color;
-    li.appendChild(dot);
-    const text = document.createElement("span");
-    let suffix = "";
-    if (p.isHost) suffix += "  (Host)";
-    if (p.isBot) suffix += "  [BOT]";
-    if (p.preferredRole) {
-      const niceRole =
-        {
-          developer: "Developer",
-          devops_engineer: "DevOps",
-          qa_lead: "QA",
-          scrum_master: "Scrum",
-          caffeine_collector: "Caffeine",
-        }[p.preferredRole] || p.preferredRole;
-      suffix += `  · will: ${niceRole}`;
-    }
-    text.textContent = p.name + suffix;
-    li.appendChild(text);
-    if (p.isBot && state.isHost) {
-      const kickBtn = document.createElement("button");
-      kickBtn.type = "button";
-      kickBtn.className = "lobby-bot-kick";
-      kickBtn.textContent = "Kick";
-      kickBtn.addEventListener("click", () => {
-        ws.send("remove_bot", { botId: p.id });
-      });
-      li.appendChild(kickBtn);
-    }
-    els.lobbyPlayerList.appendChild(li);
-  }
-  els.btnStart.classList.toggle("hidden", !state.isHost);
-  els.demoModeRow.classList.toggle("hidden", !state.isHost);
-  if (els.botControls) els.botControls.classList.toggle("hidden", !state.isHost);
-  renderMapSelector();
+/** Names come with the roster, ids with private_state: refresh on both. */
+function refreshMates() {
+  renderer.setChaosMates(state.chaosMates);
+  roleIntro.setMates(currentMatesLine());
 }
 
-function renderMapSelector() {
-  if (!els.mapDropdown || !els.mapSelector) return;
-  const maps = state.availableMaps || [];
-  // Rebuild options only when the list contents changed.
-  const signature = maps.map((m) => `${m.id}:${m.name}`).join("|");
-  if (els.mapDropdown.dataset.signature !== signature) {
-    els.mapDropdown.innerHTML = "";
-    for (const m of maps) {
-      const opt = document.createElement("option");
-      opt.value = m.id;
-      opt.textContent = m.name;
-      els.mapDropdown.appendChild(opt);
-    }
-    els.mapDropdown.dataset.signature = signature;
-  }
-  if (state.selectedMapId) {
-    els.mapDropdown.value = state.selectedMapId;
-  }
-  // Host only — non-hosts see no selector at all.
-  els.mapSelector.classList.toggle("hidden", !state.isHost || maps.length === 0);
+function refreshAbility() {
+  const role = state.ownRole;
+  const usable = !!role?.abilityId && !state.amDead && state.phase === "playing";
+  els.abilityBtn.classList.toggle("hidden", !usable);
+  if (!usable) return;
+  els.abilityBtn.querySelector(".action-label").textContent = state.abilityUsed
+    ? `${role.abilityLabel} (verbraucht)`
+    : role.abilityLabel || "Fähigkeit";
+  els.abilityBtn.disabled = state.abilityUsed;
+  els.abilityBtn.title = role.abilityHint || "";
 }
+
+function refreshActions() {
+  const common = { phase: state.phase, players: state.players, ownPlayerId: state.playerId };
+  worldActions.update({ phase: state.phase, tasks: state.tasks, renderer });
+  takedownBtn.update({
+    ...common,
+    ownTeam: state.ownRole?.team || null,
+    mates: state.chaosMates || [],
+    cooldown: state.takedownCooldown,
+  });
+  reportBtn.update({ ...common, bodies: state.bodies });
+  emergencyBtn.update({
+    ...common,
+    warRoomBounds: warRoomBounds(state.map),
+    meltdownActive: !!state.meltdown,
+  });
+}
+
+// --- server messages --------------------------------------------------------
+
+// Frames of the room we just left may still be in flight.
+const onInRoom = (type, handler) =>
+  ws.on(type, (payload) => {
+    if (state.playerId) handler(payload);
+  });
+
+// The history comes right behind room_joined and should not ring.
+const CHAT_REPLAY_MS = 700;
+let joinedAt = 0;
 
 ws.on("room_joined", (payload) => {
+  if (state.roomCode !== payload.roomCode) chat.clear();
+  if (!state.playerId) els.toast.classList.add("hidden");
+  joinedAt = performance.now();
   state.playerId = payload.playerId;
   state.isHost = payload.isHost;
   state.roomCode = payload.roomCode;
-  state.map = payload.map || null;
-  saveSession(payload.roomCode, payload.playerId);
+  saveSession(payload);
   renderer.setOwnPlayerId(payload.playerId);
-  renderer.setMap(payload.map || null);
-  renderer.resize();
-  els.joinForm.classList.add("hidden");
-  els.lobbyWaiting.classList.remove("hidden");
-  els.lobbyRoomCode.textContent = payload.roomCode;
-  _refreshMenu();
+  setMap(payload.map || null);
+  lobby.onJoined(payload);
+  chat.place("lobby", false);
+  refreshMenu();
 });
 
-ws.on("lobby_state", (payload) => {
-  state.players = payload.players;
-  state.availableMaps = payload.availableMaps || [];
-  state.selectedMapId = payload.selectedMapId || "";
-  if (payload.map && Object.keys(payload.map).length > 0) {
-    state.map = payload.map;
-    renderer.setMap(payload.map);
-  }
-  state.phase = "lobby";
-  state.amDead = false;
-  els.ghostBanner.classList.add("hidden");
-  endscreen.hide();
-  meetingOverlay.hide();
-  emergencyBtn.reset();
-  // If we were on the game screen (post-round reset), swap back to lobby.
+onInRoom("lobby_state", (payload) => {
+  resetRound();
+  state.roster = payload.players;
+  const me = payload.players.find((p) => p.id === state.playerId);
+  if (me) state.isHost = !!me.isHost;
+  if (payload.map && Object.keys(payload.map).length > 0) setMap(payload.map);
   els.gameScreen.classList.add("hidden");
   els.lobbyScreen.classList.remove("hidden");
-  els.joinForm.classList.add("hidden"); // already joined
-  els.lobbyWaiting.classList.remove("hidden");
-  // Also make sure sabotage panel hides until next start.
-  sabotagePanel.setAvailable([]);
-  // Reset role recap; a new round assigns a fresh role.
-  state.ownRole = null;
-  renderLobby();
-  _refreshMenu();
+  lobby.showWaiting();
+  lobby.render({
+    players: payload.players,
+    isHost: state.isHost,
+    availableMaps: payload.availableMaps || [],
+    selectedMapId: payload.selectedMapId || "",
+  });
+  chat.place("lobby", false);
+  refreshMenu();
 });
 
-ws.on("game_ended", (payload) => {
-  endscreen.show(payload, state.isHost);
-  // Tier 3.7: finalSummary travels via game_state. Stash + apply if present
-  // (game_state usually arrives just after game_ended on the same tick).
-  if (state._lastFinalSummary) {
-    endscreen.applyFinalSummary(state._lastFinalSummary);
-  }
-  // Reset the role-intro dedupe so the next round shows the modal again.
-  roleIntro.reset();
-});
-
-ws.on("private_role", (payload) => {
+onInRoom("private_role", (payload) => {
   state.ownRole = payload;
-  hud.setRole(payload.title || payload.role, payload.team);
+  hud.setRole(payload.title || payload.role, payload.team, payload.role);
   sabotagePanel.setAvailable(payload.availableSabotages || []);
-  renderer.setOwnTeam(payload.team || null);
-  // Tier 3.5: highlight personal tasks in the sidebar + strength categories.
+  renderer.setOwnTeam(payload.team);
+  renderer.setPersonalTasks(payload.assignedTaskIds);
   taskList.setPersonal(payload.assignedTaskIds || [], payload.strengthCategories || []);
-  _refreshMenu();
-  // Tier 3.5: Role-Intro modal (auto-deduped within a round).
   roleIntro.show(payload);
-  // Tier 3.5: ability button visibility.
-  _updateAbilityButton();
+  refreshMates();
+  refreshAbility();
+  refreshMenu();
 });
 
-function _updateAbilityButton() {
-  if (!abilityBtnEl) return;
-  const role = state.ownRole;
-  if (!role || !role.abilityId || state.amDead || state.phase !== "playing") {
-    abilityBtnEl.classList.add("hidden");
-    return;
+const previousTaskStatus = {};
+
+function noticeFinishedTasks(tasks) {
+  for (const t of tasks) {
+    if (previousTaskStatus[t.id] === "in_progress" && t.status === "cooldown") playTaskComplete();
+    previousTaskStatus[t.id] = t.status;
   }
-  abilityBtnEl.classList.remove("hidden");
-  abilityBtnEl.textContent = role.abilityLabel || "Ability";
-  abilityBtnEl.disabled = !!state.abilityUsed;
-  abilityBtnEl.title = role.abilityHint || "";
 }
 
-ws.on("game_state", (payload) => {
-  if (state.phase !== "playing" && payload.phase === "playing") {
+let lastTickSecond = null;
+
+function applyMeltdown(payload, panels) {
+  state.meltdown = payload.meltdown || null;
+  renderer.setMeltdown(state.meltdown);
+  const change = alerts.update({
+    meltdown: state.meltdown,
+    panels,
+    map: state.map,
+    phase: payload.phase,
+  });
+  if (change === "started") playCue("meltdown");
+  if (change === "resolved" && payload.phase === "playing") {
+    playCue("resolved");
+    showToast("Hotfix sitzt. Die Lava fließt ab.");
+  }
+  const second = state.meltdown ? Math.ceil(state.meltdown.remainingSeconds) : null;
+  if (second !== null && second <= 10 && second !== lastTickSecond) playCue("meltdownTick");
+  lastTickSecond = second;
+}
+
+onInRoom("game_state", (payload) => {
+  const entering = els.gameScreen.classList.contains("hidden");
+  if (entering) {
     els.lobbyScreen.classList.add("hidden");
     els.gameScreen.classList.remove("hidden");
-    // The canvas was hidden until just now, so its first measurable size
-    // happens here. ResizeObserver alone misses some display:none → block
-    // transitions, so resize explicitly on the phase switch.
-    renderer.resize();
+    // The canvas was hidden until now, its first measurable size is here.
+    layout();
   }
+  if (payload.phase === "meeting" && state.phase !== "meeting") playCue("meeting");
+  // The role card would cover the vote.
+  if (payload.phase === "meeting") roleIntro.hide();
   state.phase = payload.phase;
-  state.players = payload.players;
+  state.players = payload.players || [];
+  state.roster = payload.roster || state.players;
   state.bodies = payload.bodies || [];
-  // Tier 3.7: stash the final summary so game_ended can pick it up.
-  state._lastFinalSummary = payload.finalSummary || null;
-  if (payload.phase === "ended" && payload.finalSummary) {
+  state.tasks = payload.tasks || [];
+  if (payload.finalSummary) {
+    state.finalSummary = payload.finalSummary;
     endscreen.applyFinalSummary(payload.finalSummary);
   }
 
-  // Detect ghost transition. Server sends personalized state — alive viewers
-  // see only alive players (themselves included), so own entry is always
-  // present with isAlive=true. A ghost viewer sees everyone, themselves with
-  // isAlive=false. If our entry is transiently missing (mid-disconnect race),
-  // we keep the previous amDead state on this tick rather than flicker.
-  const me = (payload.players || []).find((p) => p.id === state.playerId);
-  const wasDead = state.amDead;
-  if (me) state.amDead = me.isAlive === false;
-  if (state.amDead !== wasDead) {
-    els.ghostBanner.classList.toggle("hidden", !state.amDead);
+  // Own entry is always in `players`. If it is missing for one tick (mid
+  // disconnect), keep the previous state instead of flickering.
+  const me = state.players.find((p) => p.id === state.playerId);
+  if (me) {
+    state.amDead = me.isAlive === false;
+    // The host role moves on when its owner leaves or drops.
+    state.isHost = !!me.isHost;
+    endscreen.setHost(state.isHost);
   }
-  renderer.setPlayers(payload.players);
-  renderer.setTasks(payload.tasks || []);
+  els.ghostBanner.classList.toggle("hidden", !state.amDead || payload.phase !== "playing");
+  $("bottom-right").classList.toggle("hidden", state.amDead);
+
+  const activeIds = new Set((payload.sabotages || []).filter((s) => s.active).map((s) => s.id));
+  const panels = (payload.sabotagePanels || []).filter((p) => activeIds.has(p.sabotageId));
+
+  renderer.setTasks(state.tasks);
   renderer.setBodies(state.bodies);
-  // Tier 2.4: lights-out vignette + visible repair panels for active sabotages.
-  const activeSabotageIds = new Set(
-    (payload.sabotages || []).filter((s) => s.active).map((s) => s.id)
-  );
-  const activePanels = (payload.sabotagePanels || []).filter((p) =>
-    activeSabotageIds.has(p.sabotageId)
-  );
-  renderer.setActivePanels(activePanels);
+  renderer.setActivePanels(panels);
   renderer.setLightsOff(!!payload.lightsOff);
-  // Tier 2.3: vents are part of the static map snapshot but the server now
-  // re-broadcasts them in every game_state for client-side simplicity.
   renderer.setVents(payload.vents || []);
-  // Tier 2.7 rework: per-sabotage proximity. Each sabotage carries its
-  // allowed anchors; renderer computes per-sabotage availability locally.
   renderer.setSabotagesPayload(payload.sabotages || []);
-  // Tier 2.5: Slack-Down — clear the task sidebar visually and flag the
-  // sabotage panel so chaos buttons gray out.
-  state.commsDown = !!payload.commsDown;
-  // Tier 2.5: when comms are down the release team can't see their tasks.
-  // The list still exists server-side; we just hide it client-side until
-  // someone repairs the comms panel.
-  taskList.render(payload.commsDown ? [] : payload.tasks || []);
-  for (const t of payload.tasks || []) {
-    const prev = previousTaskStatus[t.id];
-    if (prev === "in_progress" && t.status === "cooldown") {
-      playTaskComplete();
-    }
-    previousTaskStatus[t.id] = t.status;
-  }
+  applyMeltdown(payload, panels);
+  renderer.setPlayers(state.players); // last: recomputes what is in reach
+
+  taskList.render(state.tasks, { commsDown: !!payload.commsDown });
+  noticeFinishedTasks(state.tasks);
   hud.setTimer(payload.remainingSeconds);
-  hud.setStats({
-    releaseProgress: payload.releaseProgress,
-    pipelineStability: payload.pipelineStability,
-    coffeeLevel: payload.coffeeLevel,
-    incidents: payload.incidents,
-  });
+  hud.setStats(payload);
   sabotagePanel.updateFromGameState(payload.sabotages || [], {
     disabledByOwnDeath: state.amDead,
     disabledByCommsDown: !!payload.commsDown,
     objectAvailability: renderer.sabotageObjectAvailability,
   });
   eventFeed.render(payload.events || []);
-
-  // Meeting overlay shows during MEETING phase, hides otherwise.
   meetingOverlay.update({
     meeting: payload.meeting,
-    players: payload.players,
+    players: state.roster,
     ownPlayerId: state.playerId,
+    mates: state.chaosMates || [],
   });
-
-  // Emergency button visibility recomputed each tick.
-  emergencyBtn.update({
-    phase: payload.phase,
-    players: payload.players,
-    ownPlayerId: state.playerId,
-    warRoomBounds: warRoomBoundsFromMap(state.map),
-  });
-
-  // Take-Down (chaos-only) and Report (anyone) visibility — both server-gated.
-  takedownBtn.update({
-    phase: payload.phase,
-    players: payload.players,
-    ownPlayerId: state.playerId,
-    ownTeam: state.ownRole?.team || null,
-    cooldown: state.takedownCooldown,
-  });
-  reportBtn.update({
-    phase: payload.phase,
-    players: payload.players,
-    ownPlayerId: state.playerId,
-    bodies: state.bodies,
-  });
-
-  _refreshMenu(payload.tasks);
+  refreshMates();
+  emoteBar.setVisible(payload.phase === "playing" && !state.amDead);
+  chat.place(payload.phase, state.amDead);
+  refreshActions();
+  refreshAbility();
+  refreshMenu();
+  document.body.style.setProperty("--rail-top", `${renderer.minimapBottom || 0}px`);
 });
 
-ws.on("private_state", (payload) => {
+onInRoom("private_state", (payload) => {
   state.takedownCooldown = payload.takedownCooldownRemaining || 0;
-  // Tier 3.5: per-viewer coffee energy + ability used.
-  state.coffeeEnergy = payload.coffeeEnergy ?? 100;
-  state.coffeeMax = payload.coffeeMax ?? 100;
   state.abilityUsed = !!payload.abilityUsed;
-  hud.setMyCoffee(state.coffeeEnergy, state.coffeeMax);
-  _updateAbilityButton();
-  takedownBtn.update({
-    phase: state.phase,
-    players: state.players,
-    ownPlayerId: state.playerId,
-    ownTeam: state.ownRole?.team || null,
-    cooldown: state.takedownCooldown,
-  });
+  state.chaosMates = payload.chaosMates || [];
+  refreshMates();
+  hud.setMyCoffee(payload.coffeeEnergy ?? 100, payload.coffeeMax ?? 100);
+  renderer.setVision(payload.visionRadius, payload.inLava);
+  document.body.classList.toggle("in-lava", !!payload.inLava);
+  refreshAbility();
 });
 
-ws.on("voting_result", (payload) => {
-  votingResultToast.show(payload, state.players);
+onInRoom("mini_game_started", (payload) => miniGameModal.onStarted(payload));
+ws.on("mini_game_state", (payload) => miniGameModal.onState(payload));
+ws.on("mini_game_completed", (payload) => miniGameModal.onCompleted(payload));
+
+onInRoom("chat_message", (payload) => {
+  const fresh = chat.add(payload, state.playerId) && performance.now() - joinedAt > CHAT_REPLAY_MS;
+  if (fresh && payload.playerId !== state.playerId) playCue("chat");
+});
+
+onInRoom("voting_result", (payload) => votingResultToast.show(payload));
+
+onInRoom("game_ended", (payload) => {
+  state.phase = "ended";
+  meetingOverlay.hide();
+  roleIntro.hide();
+  endscreen.applyFinalSummary(state.finalSummary);
+  endscreen.show(payload, state.isHost, state.roster);
+  emoteBar.setVisible(false);
+  chat.place("ended", state.amDead);
+  alerts.update({ meltdown: null, panels: [], map: state.map, phase: "ended" });
+  refreshActions();
+  refreshAbility();
 });
 
 ws.on("error", (payload) => {
-  showError(`${payload.code}: ${payload.message}`);
-  if (payload.code === "NO_MEETING_LEFT") {
-    emergencyBtn.markMeetingUsed();
-  }
-  if (payload.code === "REJOIN_NOT_AVAILABLE") {
-    clearSession();
-    // Bring the user back to the join form.
-    els.joinForm.classList.remove("hidden");
-    els.lobbyWaiting.classList.add("hidden");
-    state.playerId = null;
-    state.roomCode = null;
-  }
-});
-
-els.btnJoin.addEventListener("click", () => {
-  const name = els.inputName.value.trim();
-  const roomCode = els.inputRoomCode.value.trim().toUpperCase();
-  if (!name || !roomCode) {
-    showError("Name und Raumcode sind Pflicht.");
+  if (Object.values(FINAL_CLOSE).includes(payload.code)) {
+    endConnection(payload.code);
     return;
   }
-  ws.send("join_room", { roomCode, playerName: name });
+  if (payload.code === "NO_MEETING_LEFT") emergencyBtn.markMeetingUsed();
+  if (payload.code === "REJOIN_NOT_AVAILABLE") {
+    clearSession();
+    leaveToStart();
+  }
+  showToast(errorText(payload));
 });
 
-els.btnStart.addEventListener("click", () => {
-  const demo = !!els.demoMode.checked;
-  ws.send("start_game", { demo });
-});
-
-if (els.btnAddBot) {
-  els.btnAddBot.addEventListener("click", () => {
-    if (!state.isHost) return;
-    ws.send("add_bot", {});
-  });
-}
-
-if (els.mapDropdown) {
-  els.mapDropdown.addEventListener("change", () => {
-    if (!state.isHost) return;
-    const mapId = els.mapDropdown.value;
-    if (!mapId || mapId === state.selectedMapId) return;
-    ws.send("select_map", { mapId });
-  });
-}
+// --- input ------------------------------------------------------------------
 
 attachInput(ws);
-attachTaskInteraction(ws, renderer, () => miniGameModal.isOpen());
-attachRepairInteraction(ws, renderer);
-attachVentInteraction(ws, renderer);
+const worldActions = new WorldActions({
+  taskBtn: $("task-btn"),
+  repairBtn: $("repair-btn"),
+  ventBtn: $("vent-btn"),
+  task: attachTaskInteraction(ws, renderer, () => miniGameModal.isOpen()),
+  repair: attachRepairInteraction(ws, renderer),
+  vent: attachVentInteraction(ws, renderer),
+});
 
-// Quick-hack mobile controls. Activated only when the device exposes a
-// coarse pointer (touchscreen). Maps onto the same WS messages as keyboard.
-const isTouch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-if (isTouch) {
+const sendEmote = (emote) => {
+  if (state.phase === "playing" && !state.amDead) ws.send("send_emote", { emote });
+};
+const emoteBar = new EmoteBar($("emote-bar"), sendEmote, $("emote-toggle"));
+
+attachHotkeys({
+  KeyQ: () => takedownBtn.trigger(),
+  KeyR: () => reportBtn.trigger(),
+  KeyM: () => emergencyBtn.trigger(),
+  Enter: (e) => {
+    // Enter on a focused button must stay a click.
+    if (document.activeElement?.tagName === "BUTTON") return;
+    if (chat.focus()) e.preventDefault();
+  },
+  ...Object.fromEntries(EMOTES.map((e, i) => [`Digit${i + 1}`, () => sendEmote(e.id)])),
+});
+
+els.abilityBtn.addEventListener("click", () => ws.send("use_ability", {}));
+$("menu-btn").addEventListener("click", () => menu.toggle());
+
+if (window.matchMedia?.("(pointer: coarse)").matches) {
   document.body.classList.add("touch-active");
-  const touchEl = document.getElementById("touch-controls");
-  touchEl.classList.remove("hidden");
-
-  // Off-canvas drawer toggles for tasks-sidebar (left) and sabotage-panel (right).
-  // Mutually exclusive — opening one closes the other.
-  const tabTasksEl = document.getElementById("mobile-tab-tasks");
-  const tabSaboEl = document.getElementById("mobile-tab-sabo");
-  const setDrawer = (name) => {
-    const body = document.body;
-    const isOpen = name && body.classList.contains(`drawer-${name}-open`);
-    body.classList.remove("drawer-tasks-open", "drawer-sabo-open");
-    tabTasksEl?.setAttribute("aria-pressed", "false");
-    tabSaboEl?.setAttribute("aria-pressed", "false");
-    if (name && !isOpen) {
-      body.classList.add(`drawer-${name}-open`);
-      const tab = name === "tasks" ? tabTasksEl : tabSaboEl;
-      tab?.setAttribute("aria-pressed", "true");
-    }
-  };
-  tabTasksEl?.addEventListener("click", () => setDrawer("tasks"));
-  tabSaboEl?.addEventListener("click", () => setDrawer("sabo"));
-
-  // Show the sabotage edge-tab only when the player actually has chaos abilities.
-  // We hook into setAvailable so the existing call sites (private_role, lobby
-  // resets) drive the tab visibility automatically.
-  const _origSetAvailable = sabotagePanel.setAvailable.bind(sabotagePanel);
-  sabotagePanel.setAvailable = (ids) => {
-    _origSetAvailable(ids);
-    const has = (ids || []).length > 0;
-    tabSaboEl?.classList.toggle("hidden", !has);
-    if (!has && document.body.classList.contains("drawer-sabo-open")) {
-      setDrawer(null);
-    }
-  };
-
-  let lastTaskHoldId = null;
-  new TouchControls(touchEl, {
-    onMove: (axis) => ws.send("player_input", axis),
-    onTaskDown: () => {
-      const taskId = renderer.localPlayerInRange;
-      if (!taskId) return;
-      lastTaskHoldId = taskId;
-      ws.send("task_hold_start", { taskId });
-    },
-    onTaskUp: () => {
-      if (lastTaskHoldId === null) return;
-      // While a mini-game modal is open, the cancel-button owns the stop;
-      // suppress here as on keyboard E-up.
-      const stoppedId = lastTaskHoldId;
-      lastTaskHoldId = null;
-      if (miniGameModal.isOpen()) return;
-      ws.send("task_hold_stop", { taskId: stoppedId });
-    },
-    onRepair: () => {
-      const sabotageId = renderer.localPlayerNearPanel;
-      if (!sabotageId) return;
-      ws.send("repair_sabotage", { sabotageId });
-    },
-    onVent: () => {
-      const vent = renderer.localPlayerNearVent;
-      if (!vent || !vent.connectedTo?.length) return;
-      // Cycle locally: pick first connection on each tap (server validates).
-      const targetVentId = vent.connectedTo[0];
-      ws.send("use_vent", { targetVentId });
-    },
-    onMenu: () => menu.toggle(),
-  });
+  $("touch-joystick").classList.remove("hidden");
+  new TouchControls($("touch-joystick"), { onMove: (axes) => ws.send("player_input", axes) });
 }
+
+// Small screens: the task list folds behind its toggle.
+$("tasks-toggle").addEventListener("click", () => {
+  const open = document.body.classList.toggle("tasks-open");
+  $("tasks-toggle").setAttribute("aria-expanded", String(open));
+});
+
+// --- boot -------------------------------------------------------------------
+
+new ResizeObserver(layout).observe($("game-canvas"));
+window.addEventListener("resize", layout);
+renderer.start();
+
 ws.onOpen(() => {
+  els.connection.classList.add("hidden");
   const session = loadSession();
-  if (session && session.roomCode && session.playerId) {
-    ws.send("rejoin", { roomCode: session.roomCode, playerId: session.playerId });
+  if (!session) return;
+  // An invite into another room beats the seat this tab still remembers.
+  const invited = roomFromSearch(location.search);
+  if (invited && invited !== session.roomCode && !state.playerId) {
+    clearSession();
+    return;
   }
-  // If no saved session: do nothing — wait for user to click Join.
+  ws.send("rejoin", session);
+});
+ws.onClose((code) => {
+  if (FINAL_CLOSE[code]) endConnection(FINAL_CLOSE[code]);
+  else els.connection.classList.remove("hidden");
 });
 ws.connect();
 wireGlobalClickSound();
-wireAudioControls(document.getElementById("audio-controls"));
+wireAudioControls($("audio-controls"));

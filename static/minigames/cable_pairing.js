@@ -1,4 +1,4 @@
-// Tier 3.3 — CablePairing renderer.
+// CablePairing renderer.
 //
 // View shape (server public_view):
 //   { sources:[{id,color}], destinations:[{id,color}],
@@ -20,7 +20,7 @@ export class CablePairingRenderer {
   }
 
   onStart(view) {
-    this.root.innerHTML = "";
+    this.root.replaceChildren();
     this.root.classList.add("mini-game-cable-root");
 
     const desc = document.createElement("p");
@@ -76,7 +76,7 @@ export class CablePairingRenderer {
   }
 
   _renderColumn(colEl, nodes, side, alreadyConnected) {
-    colEl.innerHTML = "";
+    colEl.replaceChildren();
     for (const n of nodes) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -97,14 +97,14 @@ export class CablePairingRenderer {
     if (!this.lastView) return;
     const conns = this.lastView.connections || {};
     if (side === "src") {
-      if (conns[node.id]) return; // already wired — ignore
+      if (conns[node.id]) return; // already wired, ignore
       this.selectedSourceId = node.id;
       this._refreshSelectionClasses();
     } else {
       if (!this.selectedSourceId) return;
       if (Object.values(conns).includes(node.id)) return; // dest already used
       const sourceId = this.selectedSourceId;
-      // Optimistic clear of selection — server's echo will confirm or reset.
+      // Optimistic clear of selection; server's echo will confirm or reset.
       this.selectedSourceId = null;
       this._refreshSelectionClasses();
       this.sendInput("connect", { sourceId, destinationId: node.id });

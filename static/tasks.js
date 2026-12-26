@@ -1,64 +1,90 @@
-const ROOM_LABELS = {
-  open_space: "Open Space",
-  meeting_room: "Meeting Room",
-  kitchen: "Kitchen",
-  server_room: "Server Room",
-  war_room: "War Room",
-  legacy_basement: "Legacy Basement",
-};
+import { roomTitleFor } from "./map-geometry.js";
+import { applySprite } from "./sprites.js";
 
+function statusText(t) {
+  if (t.status === "in_progress") return `${Math.floor((t.progress || 0) * 100)}%`;
+  if (t.status === "cooldown") return `erledigt, wieder in ${Math.ceil(t.cooldownRemaining)} s`;
+  return "";
+}
+
+/** Task sidebar: own tasks on top, the rest compact below. */
 export class TaskList {
   constructor(rootEl) {
     this.root = rootEl;
-    // Tier 3.5: personal-task highlight + strength-category highlight.
     this.personalIds = new Set();
     this.strengthCategories = new Set();
     this.lastTasks = [];
+    this.map = null;
+    this._signature = null;
   }
 
-  /** Tier 3.5: which task ids belong to the local player. Highlighted with a
-   * star + amber border in the sidebar. Pass a list (real for release, fake
-   * for chaos — same UI either way). */
+  setMap(map) {
+    this.map = map;
+    this._signature = null;
+  }
+
+  /** Which task ids belong to the local player (real for release, cover for
+   * chaos; same UI either way) and which categories the role is fast at. */
   setPersonal(ids, strengthCategories = []) {
     this.personalIds = new Set(ids || []);
     this.strengthCategories = new Set(strengthCategories || []);
     this.render(this.lastTasks);
   }
 
-  render(tasks) {
+  render(tasks, { commsDown = false } = {}) {
     this.lastTasks = tasks || [];
     if (!this.root) return;
-    this.root.innerHTML = "";
-    if (!tasks || !tasks.length) return;
-    const heading = document.createElement("h3");
-    heading.textContent = this.personalIds.size > 0 ? "Deine Tasks" : "Tasks";
-    this.root.appendChild(heading);
-    const ul = document.createElement("ul");
-    // Sort: personal tasks first, then by current status.
-    const sorted = [...tasks].sort((a, b) => {
-      const ap = this.personalIds.has(a.id) ? 0 : 1;
-      const bp = this.personalIds.has(b.id) ? 0 : 1;
-      return ap - bp;
-    });
-    for (const t of sorted) {
-      const li = document.createElement("li");
-      const classes = [`task-row`, `task-row-${t.status}`];
-      if (this.personalIds.has(t.id)) classes.push("task-personal");
-      if (t.category && this.strengthCategories.has(t.category)) classes.push("task-strength");
-      li.className = classes.join(" ");
-      const title = document.createElement("div");
-      title.className = "task-title";
-      title.textContent = t.title;
-      const meta = document.createElement("div");
-      meta.className = "task-meta";
-      let statusLabel = "verfügbar";
-      if (t.status === "in_progress") statusLabel = `${Math.floor(t.progress * 100)}%`;
-      else if (t.status === "cooldown") statusLabel = `Cooldown ${Math.ceil(t.cooldownRemaining)}s`;
-      meta.textContent = `${ROOM_LABELS[t.room] || t.room} · ${statusLabel}`;
-      li.appendChild(title);
-      li.appendChild(meta);
-      ul.appendChild(li);
+    // The server ticks at 20 Hz; touch the DOM only when something reads differently.
+    const signature = commsDown
+      ? "comms-down"
+      : this.lastTasks
+          .map((t) => `${t.id}:${t.status}:${statusText(t)}:${this.personalIds.has(t.id)}`)
+          .join("|");
+    if (signature === this._signature) return;
+    this._signature = signature;
+    if (commsDown) {
+      const p = document.createElement("p");
+      p.className = "task-offline";
+      p.textContent = "Slack ist down, die Aufgabenliste ist weg. Repariert das Panel.";
+      this.root.replaceChildren(p);
+      return;
     }
-    this.root.appendChild(ul);
+    const own = this.lastTasks.filter((t) => this.personalIds.has(t.id));
+    const rest = this.lastTasks.filter((t) => !this.personalIds.has(t.id));
+    const parts = [];
+    if (own.length) parts.push(...this._section("Deine Aufgaben", own));
+    if (rest.length) parts.push(...this._section(own.length ? "Hilft auch" : "Aufgaben", rest));
+    this.root.replaceChildren(...parts);
+  }
+
+  _section(title, tasks) {
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    const ul = document.createElement("ul");
+    for (const t of tasks) ul.appendChild(this._row(t));
+    return [heading, ul];
+  }
+
+  _row(t) {
+    const li = document.createElement("li");
+    li.className = `task-row task-row-${t.status}`;
+    if (this.personalIds.has(t.id)) li.classList.add("task-personal");
+    const icon = document.createElement("span");
+    icon.className = "task-icon";
+    applySprite(icon, `task_${t.id}`);
+    const body = document.createElement("div");
+    const title = document.createElement("div");
+    title.className = "task-title";
+    title.textContent = t.title;
+    const meta = document.createElement("div");
+    meta.className = "task-meta";
+    const extra =
+      statusText(t) ||
+      (t.category && this.strengthCategories.has(t.category) ? "deine Stärke" : "");
+    meta.textContent = [roomTitleFor(this.map, t), extra].filter(Boolean).join(", ");
+    body.append(title, meta);
+    li.append(icon, body);
+    if (t.status === "in_progress") li.style.setProperty("--progress", String(t.progress || 0));
+    return li;
   }
 }

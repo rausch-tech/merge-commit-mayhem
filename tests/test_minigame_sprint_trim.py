@@ -1,4 +1,4 @@
-"""Tier 3.6 — SprintTrim plugin tests."""
+"""Tier 3.6 - SprintTrim plugin tests."""
 
 import pytest
 
@@ -59,7 +59,7 @@ def test_minigame_completes_when_remaining_under_budget():
     while not plugin.is_complete(state):
         candidates = [t for t in state["tickets"] if not t["priority"] and not t["removed"]]
         if not candidates:
-            pytest.fail("Greedy strategy could not reach budget — broken invariant.")
+            pytest.fail("Greedy strategy could not reach budget - broken invariant.")
         biggest = max(candidates, key=lambda t: t["points"])
         state = plugin.handle_input(state, "toggle", {"ticketId": biggest["id"]})
     assert plugin.is_complete(state) is True

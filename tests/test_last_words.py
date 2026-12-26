@@ -1,11 +1,11 @@
-"""Tier 3.6.5 — voting_result.lastWords flavor pass.
+"""Tier 3.6.5 - voting_result.lastWords flavor pass.
 
 flavor_last_words is a tiny pure helper, but two contracts matter for
 callers:
 
 1. **Pool selection follows team**: chaos players get troll-flavored
    exits, release-team players get aggrieved exits. We don't assert on
-   exact strings — those drift — but the two pools must be disjoint so
+   exact strings - those drift - but the two pools must be disjoint so
    the team intent stays readable.
 2. **No empty strings**: every flavor entry is a non-empty line; the
    default ``""`` only fires for skipped/tied votes (handled in the

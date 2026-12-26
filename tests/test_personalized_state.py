@@ -1,13 +1,15 @@
-"""Tier 2.6 — Personalized public_state for ghosts.
+"""Tier 2.6: Personalized public_state for ghosts.
 
 Alive viewers see only alive players in their game_state snapshot. Dead
-viewers (ghosts) see the full roster including other ghosts. Bodies, tasks,
-sabotages, events, and meeting payloads are identical regardless of viewer.
+viewers (ghosts) see the full roster including other ghosts. Sabotages, events
+and meeting payloads are identical regardless of viewer. Line of sight is
+covered in test_visibility.py.
 """
 
 import random
 
 from app.game.game_room import GameRoom
+from tests.conftest import ready_takedowns
 
 
 def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[str]]:
@@ -16,6 +18,7 @@ def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[
     room = GameRoom(code="PSTT")
     ids = [room.add_player(f"p{i}").id for i in range(player_count)]
     room.start(requesting_player_id=ids[0], rng=random.Random(seed))
+    ready_takedowns(room)
     return room, ids
 
 
@@ -44,15 +47,14 @@ def test_dead_viewer_sees_all_players():
     assert seen_ids == set(room.players.keys())
 
 
-def test_unknown_viewer_sees_all_players():
-    """Defensive fallback: an unknown viewer (e.g., a session that lost its
-    player slot mid-tick) should still get a full, non-leaking snapshot.
-    """
+def test_unknown_viewer_sees_nobody():
+    """A session that lost its player slot must not turn into a map hack."""
     room, ids = _started_room()
     room.players[ids[0]].is_alive = False
     state = room.public_state_for("not-a-real-player-id")
-    seen_ids = {p["id"] for p in state["players"]}
-    assert seen_ids == set(room.players.keys())
+    assert state["players"] == []
+    assert state["bodies"] == []
+    assert all(r["isAlive"] for r in state["roster"])
 
 
 def test_alive_viewer_sees_themselves():
@@ -63,7 +65,7 @@ def test_alive_viewer_sees_themselves():
     assert alive_pid in seen_ids
 
 
-def test_bodies_identical_across_viewers():
+def test_bodies_in_sight_match_the_ghost_view():
     room, ids = _started_room()
     chaos_id = next(p.id for p in room.players.values() if p.team == "chaos_agents")
     release_ids = [p.id for p in room.players.values() if p.team == "release_team"]
@@ -73,6 +75,7 @@ def test_bodies_identical_across_viewers():
     room.apply_takedown(killer_id=chaos_id, target_id=target_id)
 
     other_alive = release_ids[1]
+    room.players[other_alive].x, room.players[other_alive].y = 700.0, 500.0
     state_alive = room.public_state_for(other_alive)
     state_ghost = room.public_state_for(target_id)
     state_unfiltered = room.public_state()

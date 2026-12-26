@@ -1,6 +1,6 @@
-"""Tier 2.6 — Spectator-Mode for ghosts.
+"""Tier 2.6: Spectator-Mode for ghosts.
 
-Once a player dies, they are not done — they become a ghost spectator who can:
+Once a player dies, they are not done - they become a ghost spectator who can:
 - still move (server accepts input, ticks, no wall collisions, normal speed)
 - still complete tasks to help the release-team win
 - but NOT trigger sabotages, vote, skip, call meetings, take down, or report
@@ -15,6 +15,7 @@ import pytest
 from app.game.game_room import GameRoom, GameRoomError
 from app.game.models import InputState, Phase
 from app.game.sabotages import COFFEE_SLOW_SPEED, NORMAL_SPEED
+from tests.conftest import classic_map, ready_takedowns
 
 
 def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[str]]:
@@ -23,9 +24,10 @@ def _started_room(player_count: int = 4, seed: int = 0) -> tuple[GameRoom, list[
 
     if player_count < 4:
         player_count = 4
-    room = GameRoom(code="GHST")
+    room = GameRoom(code="GHST", **classic_map())
     ids = [room.add_player(f"p{i}").id for i in range(player_count)]
     room.start(requesting_player_id=ids[0], rng=random.Random(seed))
+    ready_takedowns(room)
     make_task_hold_e(room, "review_pr")
     return room, ids
 
@@ -69,7 +71,7 @@ def test_ghost_passes_through_wall():
     p = room.players[pid]
     p.is_alive = False
     # y=200 is well clear of the door cutouts at y=800 and y=2400. Use the
-    # real tick rate (20 Hz) so step size is small (about 7.5 px) — that's the
+    # real tick rate (20 Hz) so step size is small (about 7.5 px) - that's the
     # cadence the live server uses, and it ensures wall collisions would
     # actually fire for a living player at this speed.
     p.x, p.y = 1570.0, 200.0
@@ -141,7 +143,7 @@ def test_ghost_speed_unaffected_by_mandatory_meeting_slowdown():
 
 
 def test_ghost_does_not_move_during_meeting_phase():
-    """Self-review #6: meetings freeze movement for everyone — ghosts included."""
+    """Self-review #6: meetings freeze movement for everyone - ghosts included."""
     room, ids = _started_room()
     pid = ids[0]
     p = room.players[pid]
@@ -161,6 +163,7 @@ def test_ghost_can_start_task_hold():
     room, ids = _started_room()
     pid = ids[0]
     room.players[pid].is_alive = False
+    room.known_dead.add(pid)  # before that see tests/test_ghost_work.py
     tx, ty = room.task_position("review_pr")
     room.players[pid].x, room.players[pid].y = tx, ty
     room.apply_task_hold_start(pid, "review_pr")
@@ -171,6 +174,7 @@ def test_ghost_task_completion_increments_release_progress():
     room, ids = _started_room()
     pid = ids[0]
     room.players[pid].is_alive = False
+    room.known_dead.add(pid)  # before that see tests/test_ghost_work.py
     tx, ty = room.task_position("review_pr")
     room.players[pid].x, room.players[pid].y = tx, ty
     pre_progress = room.release_progress
@@ -231,7 +235,7 @@ def test_ghost_cannot_skip_vote():
 
 
 def test_ghost_cannot_trigger_takedown():
-    """Killer must be alive — even if they were previously chaos."""
+    """Killer must be alive - even if they were previously chaos."""
     room, ids = _started_room()
     chaos_id, release_ids = _split_by_team(room)
     target_id = release_ids[0]

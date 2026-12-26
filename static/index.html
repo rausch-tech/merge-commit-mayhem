@@ -2,278 +2,429 @@
 <html lang="de">
   <head>
     <meta charset="utf-8" />
-    <title>Spielen — Merge Conflict Mayhem</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Merge Conflict Mayhem: leichte 2D-Version</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta
       name="description"
-      content="Spiel-Lobby. Raumcode eingeben, Namen wählen, joinen — oder einen Bot hinzufügen und allein üben."
+      content="Merge Conflict Mayhem als leichte 2D-Version im Browser. Allein gegen Bots oder mit dem Team, ohne Installation und ohne Account."
     />
-    <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://prod-is-lava.dev/play" />
-    <meta property="og:title" content="Spielen — Merge Conflict Mayhem" />
+    <meta property="og:title" content="Merge Conflict Mayhem: leichte 2D-Version" />
     <meta
       property="og:description"
-      content="Spiel-Lobby. Raumcode eingeben, Namen wählen, joinen — oder einen Bot hinzufügen und allein üben."
+      content="Allein gegen Bots oder mit dem Team, ohne Installation und ohne Account."
     />
     <meta property="og:image" content="https://prod-is-lava.dev/images/ingame.png" />
-    <meta property="og:image:width" content="1672" />
-    <meta property="og:image:height" content="941" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="720" />
     <meta property="og:locale" content="de_DE" />
-    <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Spielen — Merge Conflict Mayhem" />
-    <meta
-      name="twitter:description"
-      content="Spiel-Lobby für Merge Conflict Mayhem. Raumcode eingeben, joinen, los geht's."
-    />
-    <meta name="twitter:image" content="https://prod-is-lava.dev/images/ingame.png" />
+    <meta name="theme-color" content="#161b29" />
+    <link rel="icon" href="/static/images/2d/favicon.png" />
+    <link rel="stylesheet" href="/static/fonts/fonts.css" />
     <link rel="stylesheet" href="/static/styles.css" />
-    <link rel="preload" as="image" href="/images/ui_icon_set.png" />
-    <link rel="preload" as="image" href="/images/sabotage_icons.png" />
-    <link rel="preload" as="image" href="/images/role_badges.png" />
-    <link rel="preload" as="image" href="/images/figuren.png" />
   </head>
   <body>
-    <div id="audio-controls" aria-label="Audio-Einstellungen">
-      <button id="audio-mute-btn" type="button" aria-pressed="false">Ton aus</button>
-      <input
-        id="audio-volume-slider"
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        aria-label="Lautstärke"
-      />
-    </div>
     <main id="app">
       <section id="lobby-screen">
-        <div id="lobby-header">
-          <img id="lobby-logo" src="/images/logo.png" alt="Merge Conflict Mayhem" />
-          <p class="subtitle">PROD IS LAVA</p>
+        <img
+          id="lobby-logo"
+          src="/static/images/2d/logo.webp"
+          alt="Merge Conflict Mayhem"
+          width="760"
+          height="516"
+        />
+
+        <div id="lobby-start" class="sheet">
+          <label class="field">
+            Dein Name
+            <input id="input-name" type="text" maxlength="16" autocomplete="nickname" />
+          </label>
+          <div class="start-new">
+            <button id="btn-solo" type="button" class="btn-main">Solo gegen Bots</button>
+            <button id="btn-create" type="button" class="btn-second">Raum erstellen</button>
+          </div>
+          <div class="start-join">
+            <label class="field">
+              Raumcode
+              <input
+                id="input-room-code"
+                type="text"
+                maxlength="4"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+              />
+            </label>
+            <button id="btn-join" type="button" class="btn-second">Beitreten</button>
+          </div>
+          <p class="sheet-foot">
+            Das ist die leichte 2D-Version. <a href="/">Zur Startseite mit der 3D-Version</a>
+          </p>
         </div>
 
-        <div id="join-form">
-          <label>
-            Name
-            <input id="input-name" type="text" maxlength="16" autocomplete="off" />
-          </label>
-          <label>
-            Raumcode
-            <input id="input-room-code" type="text" maxlength="4" autocomplete="off" />
-          </label>
-          <button id="btn-join" type="button">Join</button>
+        <div id="lobby-waiting" class="sheet sheet-wide hidden">
+          <div class="lobby-main">
+            <header class="lobby-code">
+              <h2>Raum <span id="lobby-room-code"></span></h2>
+              <button id="btn-copy-invite" type="button" class="btn-second">
+                Einladungslink kopieren
+              </button>
+            </header>
+            <p id="invite-link"></p>
+            <h3>Spieler <span id="lobby-count"></span></h3>
+            <ul id="lobby-player-list"></ul>
+            <div id="lobby-host" class="hidden">
+              <button id="btn-add-bot" type="button" class="btn-second">Bot hinzufügen</button>
+              <label class="field field-inline">
+                Karte
+                <select id="map-dropdown"></select>
+              </label>
+              <label class="check">
+                <input type="checkbox" id="demo-mode" />
+                Übungsmodus: allein als Chaos-Agent
+              </label>
+            </div>
+            <label class="field field-inline">
+              Wunschrolle
+              <select id="role-dropdown">
+                <option value="">Egal</option>
+                <option value="developer">Developer: Code und PRs</option>
+                <option value="devops_engineer">DevOps: Pipeline und Deploys</option>
+                <option value="qa_lead">QA Lead: Tests und Logs</option>
+                <option value="scrum_master">Scrum Master: Scope und Standup</option>
+                <option value="caffeine_collector">Caffeine Collector: Kaffee für alle</option>
+              </select>
+            </label>
+            <p class="lobby-role-hint">Chaos-Agent wirst du nur per Zufall.</p>
+            <button id="btn-start" type="button" class="btn-main hidden">Runde starten</button>
+            <p id="lobby-hint"></p>
+          </div>
+          <div class="lobby-chat" data-chat-slot="lobby"></div>
         </div>
-
-        <div id="lobby-waiting" class="hidden">
-          <h2>Raum <span id="lobby-room-code"></span></h2>
-          <ul id="lobby-player-list"></ul>
-          <div id="map-selector" class="hidden">
-            <label for="map-dropdown">Map:</label>
-            <select id="map-dropdown"></select>
-          </div>
-          <div id="role-preference" class="lobby-role-picker">
-            <label for="role-dropdown">Wunschrolle (Release-Team):</label>
-            <select id="role-dropdown">
-              <option value="">Egal</option>
-              <option value="developer">Developer — Code &amp; PRs</option>
-              <option value="devops_engineer">DevOps — Pipeline &amp; Deploys</option>
-              <option value="qa_lead">QA Lead — Tests &amp; Logs</option>
-              <option value="scrum_master">Scrum Master — Scope &amp; Standup</option>
-              <option value="caffeine_collector">Caffeine Collector — Coffee Run</option>
-            </select>
-            <p class="lobby-role-hint">
-              Chaos-Rollen werden zufällig vergeben — du kriegst sie nicht durch Wunsch.
-            </p>
-          </div>
-          <label id="demo-mode-row" class="hidden">
-            <input type="checkbox" id="demo-mode" />
-            Demo-Mode (1 Spieler, du bist Chaos)
-          </label>
-          <div id="bot-controls" class="hidden">
-            <button id="btn-add-bot" type="button">+ Bot hinzufügen</button>
-            <p class="lobby-bot-hint">
-              KI-Spieler füllen die Lobby. Sie laufen herum und erledigen Tasks.
-            </p>
-          </div>
-          <button id="btn-start" type="button" class="hidden">Runde starten</button>
-          <p id="lobby-hint">Warte auf den Host…</p>
-        </div>
-
-        <p id="error-banner" class="hidden"></p>
       </section>
 
       <section id="game-screen" class="hidden">
-        <div id="ghost-banner" class="hidden">
-          Du bist coredumped — du kannst weiter Tasks erledigen, aber nicht mehr abstimmen oder
-          reporten.
-        </div>
+        <canvas id="game-canvas"></canvas>
+
         <div id="hud">
-          <div id="hud-release" class="hud-pill hud-pill-release" title="Release Progress">
+          <div id="hud-role" class="hud-pill"></div>
+          <div id="hud-release" class="hud-pill" title="Fortschritt des Releases">
             <span class="hud-label">Release</span>
             <span class="hud-value">0%</span>
+            <span class="hud-bar"><i></i></span>
           </div>
-          <div id="hud-pipeline" class="hud-pill hud-pill-pipeline" title="Pipeline Stability">
+          <div
+            id="hud-pipeline"
+            class="hud-pill"
+            title="Stabilität der Pipeline, bei 0 gewinnt Chaos"
+          >
             <span class="hud-label">Pipeline</span>
             <span class="hud-value">100%</span>
+            <span class="hud-bar"><i></i></span>
           </div>
-          <div id="hud-coffee" class="hud-pill hud-pill-coffee" title="Team-Kaffee">
-            <span class="hud-label">Coffee</span>
-            <span class="hud-value">100%</span>
-          </div>
-          <div id="hud-my-coffee" class="hud-pill hud-pill-my-coffee" title="Eigene Kaffee-Energy">
-            <span class="hud-label">Du</span>
-            <span class="hud-value">100</span>
-          </div>
-          <div id="hud-incidents" class="hud-pill hud-pill-incidents" title="Incidents">
+          <div id="hud-incidents" class="hud-pill" title="Offene Incidents">
             <span class="hud-label">Incidents</span>
             <span class="hud-value">0%</span>
+            <span class="hud-bar"><i></i></span>
           </div>
-          <div id="hud-timer" class="hud-pill hud-pill-timer" title="Timer">
-            <span class="hud-label">Timer</span>
+          <div id="hud-coffee" class="hud-pill" title="Kaffeevorrat des Teams">
+            <span class="hud-label">Teamkaffee</span>
+            <span class="hud-value">100%</span>
+            <span class="hud-bar"><i></i></span>
+          </div>
+          <div id="hud-my-coffee" class="hud-pill" title="Dein Kaffee">
+            <span class="hud-label">Dein Kaffee</span>
+            <span class="hud-value">100</span>
+            <span class="hud-bar"><i></i></span>
+          </div>
+          <div id="hud-timer" class="hud-pill" title="Restzeit der Runde">
+            <span class="hud-label">Zeit</span>
             <span class="hud-value">--:--</span>
           </div>
-          <div id="hud-role" class="hud-pill hud-pill-role" title="Deine Rolle">Rolle: —</div>
+          <button id="menu-btn" type="button">Menü</button>
         </div>
-        <div id="game-stage">
-          <aside id="task-sidebar"></aside>
-          <canvas id="game-canvas"></canvas>
-          <aside id="event-feed"></aside>
-        </div>
-        <div id="sabotage-panel" class="hidden"></div>
-      </section>
-      <div id="endscreen" class="hidden">
-        <div id="endscreen-card">
-          <h1 id="endscreen-banner">—</h1>
-          <p id="endscreen-reason"></p>
-          <div id="endscreen-awards-block" class="hidden">
-            <h3>Awards</h3>
-            <ul id="endscreen-awards"></ul>
-          </div>
-          <div id="endscreen-postmortem-block" class="hidden">
-            <h3>AI-Postmortem</h3>
-            <pre id="endscreen-postmortem"></pre>
-          </div>
-          <h3>Rollen aufgedeckt</h3>
-          <ul id="endscreen-players"></ul>
-          <button id="endscreen-reset" type="button" class="hidden">Zurück zur Lobby</button>
-        </div>
-      </div>
 
-      <button id="emergency-meeting-btn" class="hidden" type="button">Emergency Meeting</button>
-      <button id="takedown-btn" class="hidden" type="button">Force-Reboot</button>
-      <button id="report-btn" class="hidden" type="button">Body melden</button>
-      <button id="ability-btn" class="hidden" type="button">Ability</button>
-
-      <div id="role-intro" class="hidden" role="dialog" aria-modal="true" aria-label="Deine Rolle">
-        <div id="role-intro-card">
-          <div id="role-intro-team-badge"></div>
-          <h1 id="role-intro-title">—</h1>
-          <p id="role-intro-blurb"></p>
-          <p id="role-intro-description"></p>
-          <div id="role-intro-strengths" class="hidden">
-            <h3>Stärken</h3>
-            <ul id="role-intro-strength-list"></ul>
+        <div id="top-center">
+          <div id="meltdown-banner" class="hidden" role="alert">
+            <div class="meltdown-head">
+              <strong>Prod ist Lava</strong>
+              <span id="meltdown-clock">1:00</span>
+            </div>
+            <div class="meltdown-track"><i id="meltdown-bar"></i></div>
+            <p>Zwei Leute, zwei Hotfix-Punkte, gleichzeitig halten.</p>
+            <ul id="meltdown-points"></ul>
           </div>
-          <div id="role-intro-ability" class="hidden">
-            <h3>Fähigkeit</h3>
-            <p id="role-intro-ability-line">—</p>
+          <ul id="panel-alerts"></ul>
+          <div id="ghost-banner" class="hidden">
+            Core dumped. Du bist jetzt ein Geist: Aufgaben gehen noch, Abstimmen und Melden nicht.
           </div>
-          <div id="role-intro-tasks">
-            <h3 id="role-intro-tasks-heading">Deine Aufgaben</h3>
-            <ul id="role-intro-task-list"></ul>
-          </div>
-          <button id="role-intro-close" type="button">Los geht's</button>
         </div>
-      </div>
 
-      <div id="meeting-overlay" class="hidden">
-        <div id="meeting-card">
-          <h1 id="meeting-title">Emergency Meeting</h1>
-          <p id="meeting-countdown" class="meeting-countdown">--</p>
-          <div id="meeting-context" class="hidden">
-            <p id="meeting-context-reporter"></p>
-            <p id="meeting-context-body" class="hidden"></p>
-            <details id="meeting-context-events" class="meeting-context-events">
-              <summary>Letzte Events</summary>
-              <ul id="meeting-context-event-list"></ul>
-            </details>
-          </div>
-          <h3>Wer war's?</h3>
-          <ul id="meeting-vote-list"></ul>
-          <button id="meeting-skip-btn" type="button">Skip — niemand entfernen</button>
-          <p id="meeting-status" class="meeting-status"></p>
+        <button id="tasks-toggle" type="button" aria-expanded="false">Aufgaben</button>
+        <aside id="task-sidebar"></aside>
+
+        <div id="right-rail">
+          <aside id="event-feed" aria-label="Ereignisse"></aside>
         </div>
-      </div>
 
-      <div id="voting-result-toast" class="hidden">
-        <div id="voting-result-card">
-          <h2 id="voting-result-text">—</h2>
-        </div>
-      </div>
-
-      <div id="touch-controls" class="hidden" aria-hidden="true">
+        <div id="ghost-chat" data-chat-slot="ghost"></div>
         <button
-          id="mobile-tab-tasks"
-          class="mobile-edge-tab mobile-edge-tab-left"
+          id="emote-toggle"
+          class="hidden"
           type="button"
-          aria-label="Aufgaben anzeigen"
-          aria-pressed="false"
+          aria-expanded="false"
+          aria-controls="emote-bar"
         >
-          AUFGABEN
+          Emotes
         </button>
-        <button
-          id="mobile-tab-sabo"
-          class="mobile-edge-tab mobile-edge-tab-right hidden"
-          type="button"
-          aria-label="Sabotagen anzeigen"
-          aria-pressed="false"
-        >
-          SABOTAGE
-        </button>
-        <div id="touch-joystick">
+        <div id="emote-bar" class="hidden" aria-label="Emotes"></div>
+        <div id="touch-joystick" class="hidden" aria-hidden="true">
           <div id="touch-joystick-knob"></div>
         </div>
-        <div id="touch-action-buttons">
-          <button id="touch-btn-task" type="button" aria-label="Task">E</button>
-          <button id="touch-btn-repair" type="button" aria-label="Repair">F</button>
-          <button id="touch-btn-vent" type="button" aria-label="Vent">V</button>
-          <button id="touch-btn-menu" type="button" aria-label="Menu">≡</button>
+
+        <div id="bottom-right">
+          <div id="sabotage-panel" class="hidden"></div>
         </div>
+
+        <div id="action-bar">
+          <button id="task-btn" class="action hidden" type="button">
+            <kbd>E</kbd><span class="action-label"></span>
+          </button>
+          <button id="repair-btn" class="action action-repair hidden" type="button">
+            <kbd>F</kbd><span class="action-label"></span>
+          </button>
+          <button id="vent-btn" class="action action-chaos hidden" type="button">
+            <kbd>V</kbd><span class="action-label"></span>
+          </button>
+          <button id="takedown-btn" class="action action-kill hidden" type="button">
+            <kbd>Q</kbd><span class="action-label">Force-Reboot</span>
+          </button>
+          <button id="report-btn" class="action action-report hidden" type="button">
+            <kbd>R</kbd><span class="action-label">Leiche melden</span>
+          </button>
+          <button id="emergency-meeting-btn" class="action action-report hidden" type="button">
+            <kbd>M</kbd><span class="action-label">Meeting einberufen</span>
+          </button>
+          <button id="ability-btn" class="action action-ability hidden" type="button">
+            <span class="action-label">Fähigkeit</span>
+          </button>
+        </div>
+      </section>
+
+      <div
+        id="role-intro"
+        class="overlay hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Deine Rolle"
+      >
+        <div id="role-intro-card" class="card">
+          <div class="role-intro-head">
+            <div id="role-intro-icon"></div>
+            <div>
+              <div id="role-intro-team-badge"></div>
+              <h1 id="role-intro-title"></h1>
+              <p id="role-intro-blurb"></p>
+            </div>
+          </div>
+          <p id="role-intro-description"></p>
+          <p id="role-intro-mates" class="hidden"></p>
+          <div class="role-intro-cols">
+            <div id="role-intro-tasks">
+              <h3 id="role-intro-tasks-heading">Deine Aufgaben</h3>
+              <ul id="role-intro-task-list"></ul>
+            </div>
+            <div>
+              <div id="role-intro-strengths" class="hidden">
+                <h3>Stärken</h3>
+                <ul id="role-intro-strength-list"></ul>
+              </div>
+              <div id="role-intro-ability" class="hidden">
+                <h3>Fähigkeit</h3>
+                <p id="role-intro-ability-line"></p>
+              </div>
+            </div>
+          </div>
+          <button id="role-intro-close" type="button" class="btn-main">Los geht's</button>
+        </div>
+      </div>
+
+      <div id="meeting-overlay" class="overlay hidden">
+        <div id="meeting-card" class="card">
+          <div class="meeting-votes">
+            <header class="meeting-head">
+              <h1 id="meeting-title">Emergency Meeting</h1>
+              <p id="meeting-countdown">--</p>
+            </header>
+            <div id="meeting-context" class="hidden">
+              <p id="meeting-context-reporter"></p>
+              <p id="meeting-context-body" class="hidden"></p>
+              <details id="meeting-context-events">
+                <summary>Was zuletzt passiert ist</summary>
+                <ul id="meeting-context-event-list"></ul>
+              </details>
+            </div>
+            <ul id="meeting-vote-list"></ul>
+            <button id="meeting-skip-btn" type="button" class="btn-second">
+              Niemanden rauswerfen
+            </button>
+            <p id="meeting-status"></p>
+          </div>
+          <div class="meeting-chat" data-chat-slot="meeting"></div>
+        </div>
+      </div>
+
+      <div id="voting-result-toast" class="hidden" role="status">
+        <h2 id="voting-result-text"></h2>
       </div>
 
       <div
         id="mini-game-modal"
-        class="hidden"
+        class="overlay hidden"
         role="dialog"
         aria-modal="true"
-        aria-label="Mini-Game"
+        aria-label="Aufgabe"
       >
-        <div id="mini-game-card">
-          <h2 id="mini-game-title">Mini-Game</h2>
+        <div id="mini-game-card" class="card">
+          <h2 id="mini-game-title"></h2>
           <div id="mini-game-body"></div>
-          <button id="mini-game-cancel-btn" type="button">Abbrechen</button>
+          <button id="mini-game-cancel-btn" type="button" class="btn-second">Abbrechen</button>
         </div>
       </div>
 
-      <div id="in-game-menu" class="hidden" role="dialog" aria-modal="true" aria-label="Pause-Menü">
-        <div id="in-game-menu-card">
-          <h2>Pause</h2>
+      <div id="endscreen" class="overlay hidden">
+        <div id="endscreen-card" class="card">
+          <header>
+            <h1 id="endscreen-banner"></h1>
+            <p id="endscreen-reason"></p>
+            <p id="endscreen-numbers" class="hidden"></p>
+          </header>
+          <div class="endscreen-cols">
+            <div>
+              <h3>Wer war was</h3>
+              <ul id="endscreen-players"></ul>
+              <button id="endscreen-reset" type="button" class="btn-main hidden">
+                Noch eine Runde
+              </button>
+              <p id="endscreen-wait" class="hidden">Der Host öffnet gleich wieder die Lobby.</p>
+              <div data-chat-slot="ended"></div>
+            </div>
+            <div>
+              <div id="endscreen-awards-block" class="hidden">
+                <h3>Auszeichnungen</h3>
+                <ul id="endscreen-awards"></ul>
+              </div>
+              <div id="endscreen-postmortem-block" class="hidden">
+                <h3>Postmortem</h3>
+                <div id="endscreen-postmortem"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        id="in-game-menu"
+        class="overlay hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menü"
+      >
+        <div id="in-game-menu-card" class="card">
+          <h2>Menü</h2>
           <section id="menu-recap" class="hidden">
             <h3>Deine Rolle</h3>
-            <p id="menu-role-line">—</p>
+            <p id="menu-role-line"></p>
+            <p id="menu-mates" class="hidden"></p>
             <h3>Aufgaben</h3>
             <ul id="menu-task-list"></ul>
           </section>
           <section id="menu-audio-slot"></section>
+          <section class="menu-keys">
+            <h3>Tasten</h3>
+            <dl>
+              <div>
+                <dt>WASD</dt>
+                <dd>Laufen</dd>
+              </div>
+              <div>
+                <dt>E</dt>
+                <dd>Aufgabe</dd>
+              </div>
+              <div>
+                <dt>F</dt>
+                <dd>Reparieren</dd>
+              </div>
+              <div>
+                <dt>R</dt>
+                <dd>Leiche melden</dd>
+              </div>
+              <div>
+                <dt>M</dt>
+                <dd>Meeting im War Room</dd>
+              </div>
+              <div>
+                <dt>1 bis 6</dt>
+                <dd>Emotes</dd>
+              </div>
+              <div>
+                <dt>Q</dt>
+                <dd>Force-Reboot (Chaos)</dd>
+              </div>
+              <div>
+                <dt>V</dt>
+                <dd>Schacht (Chaos)</dd>
+              </div>
+              <div>
+                <dt>Enter</dt>
+                <dd>Chat</dd>
+              </div>
+            </dl>
+          </section>
           <div id="menu-actions">
-            <button id="menu-leave-btn" type="button">Raum verlassen</button>
-            <button id="menu-abort-btn" type="button" class="hidden">Runde beenden</button>
-            <button id="menu-close-btn" type="button">Schließen</button>
+            <button id="menu-close-btn" type="button" class="btn-main">Weiterspielen</button>
+            <button id="menu-abort-btn" type="button" class="btn-second hidden">
+              Runde abbrechen
+            </button>
+            <button id="menu-leave-btn" type="button" class="btn-second">Raum verlassen</button>
           </div>
-          <p id="menu-hint">Drücke ESC zum Schließen</p>
         </div>
       </div>
+
+      <div id="audio-controls" aria-label="Ton">
+        <button id="audio-mute-btn" type="button" class="btn-second" aria-pressed="false">
+          Ton aus
+        </button>
+        <input
+          id="audio-volume-slider"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          aria-label="Lautstärke"
+        />
+      </div>
+
+      <section id="chat" class="hidden" aria-label="Chat">
+        <ol id="chat-log" aria-live="polite"></ol>
+        <form id="chat-form">
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="200"
+            autocomplete="off"
+            aria-label="Nachricht"
+          />
+          <button id="chat-send" type="submit" class="btn-second">Senden</button>
+        </form>
+      </section>
+
+      <p id="toast" class="hidden" role="alert"></p>
+      <p id="connection-lost" class="hidden" role="status">
+        Verbindung weg. Ich verbinde neu, dein Platz bleibt 30 Sekunden frei.
+      </p>
     </main>
 
     <script type="module" src="/static/main.js"></script>

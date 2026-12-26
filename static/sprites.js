@@ -1,36 +1,69 @@
-// Sprite-sheet metadata: which sheet contains which logical icon, and its
-// (col, row, cols, rows) location in the sheet's grid.
+// Sprite atlases under static/images/2d: downscaled, tightly packed versions of
+// the sheets in /images (same art, a tenth of the download).
+
+const ICONS = { sheet: "/static/images/2d/icons.webp", cols: 4, rows: 3 };
+const SABOTAGES = { sheet: "/static/images/2d/sabotages.webp", cols: 5, rows: 2 };
+const BADGES = { sheet: "/static/images/2d/badges.webp", cols: 5, rows: 2 };
+const CHARACTERS = { sheet: "/static/images/2d/characters.webp", cols: 5, rows: 2 };
+
+const at = (atlas, col, row) => ({ ...atlas, col, row });
 
 export const SPRITES = {
-  // task icons (ui_icon_set.png is 4 cols x 3 rows)
-  task_fix_unit_tests: { sheet: "/images/ui_icon_set.png", cols: 4, rows: 3, col: 0, row: 0 },
-  task_review_pr: { sheet: "/images/ui_icon_set.png", cols: 4, rows: 3, col: 1, row: 0 },
-  task_refill_coffee: { sheet: "/images/ui_icon_set.png", cols: 4, rows: 3, col: 2, row: 0 },
-  task_repair_deployment: { sheet: "/images/ui_icon_set.png", cols: 4, rows: 3, col: 0, row: 1 },
+  task_fix_unit_tests: at(ICONS, 0, 0),
+  task_review_pr: at(ICONS, 1, 0),
+  task_refill_coffee: at(ICONS, 2, 0),
+  task_calm_legacy_service: at(ICONS, 3, 0),
+  task_repair_deployment: at(ICONS, 0, 1),
+  task_write_release_notes: at(ICONS, 2, 1),
+  task_reduce_scope: at(ICONS, 3, 1),
+  task_analyze_logs: at(ICONS, 0, 2),
 
-  // sabotage icons (sabotage_icons.png is 5 cols x 2 rows)
-  sabotage_ci_cd_red: { sheet: "/images/sabotage_icons.png", cols: 5, rows: 2, col: 0, row: 0 },
-  sabotage_coffee_outage: { sheet: "/images/sabotage_icons.png", cols: 5, rows: 2, col: 1, row: 0 },
-  sabotage_mandatory_meeting: {
-    sheet: "/images/sabotage_icons.png",
-    cols: 5,
-    rows: 2,
-    col: 2,
-    row: 0,
-  },
+  sabotage_ci_cd_red: at(SABOTAGES, 0, 0),
+  sabotage_coffee_outage: at(SABOTAGES, 1, 0),
+  sabotage_mandatory_meeting: at(SABOTAGES, 2, 0),
+  sabotage_merge_conflict_storm: at(SABOTAGES, 3, 0),
+  sabotage_fake_customer_request: at(SABOTAGES, 4, 0),
+  sabotage_flaky_tests: at(SABOTAGES, 1, 1),
+  sabotage_comms_outage: at(SABOTAGES, 3, 1),
+  sabotage_lights_out: at(ICONS, 1, 1),
+  sabotage_prod_meltdown: at(ICONS, 2, 2),
 
-  // role badges (role_badges.png is 5 cols x 2 rows)
-  role_developer: { sheet: "/images/role_badges.png", cols: 5, rows: 2, col: 0, row: 0 },
-  role_vibe_coder: { sheet: "/images/role_badges.png", cols: 5, rows: 2, col: 4, row: 0 },
-
-  // Character sprites — assigned by player color INDEX, not role.
-  character_0: { sheet: "/images/figuren.png", cols: 5, rows: 2, col: 0, row: 0 },
-  character_1: { sheet: "/images/figuren.png", cols: 5, rows: 2, col: 1, row: 0 },
-  character_2: { sheet: "/images/figuren.png", cols: 5, rows: 2, col: 2, row: 0 },
-  character_3: { sheet: "/images/figuren.png", cols: 5, rows: 2, col: 3, row: 0 },
-  character_4: { sheet: "/images/figuren.png", cols: 5, rows: 2, col: 4, row: 0 },
-  character_5: { sheet: "/images/figuren.png", cols: 5, rows: 2, col: 0, row: 1 },
+  role_developer: at(BADGES, 0, 0),
+  role_devops_engineer: at(BADGES, 1, 0),
+  role_vibe_coder: at(BADGES, 4, 0),
+  role_rogue_consultant: at(BADGES, 0, 1),
+  role_shadow_admin: at(BADGES, 1, 1),
+  role_scrum_master: at(BADGES, 2, 1),
+  role_caffeine_collector: at(BADGES, 3, 1),
+  role_qa_lead: at(BADGES, 4, 1),
 };
+
+export const CHARACTER_COUNT = CHARACTERS.cols * CHARACTERS.rows;
+for (let i = 0; i < CHARACTER_COUNT; i++) {
+  SPRITES[`character_${i}`] = at(CHARACTERS, i % CHARACTERS.cols, Math.floor(i / CHARACTERS.cols));
+}
+
+// Mirrors _COLOR_PALETTE in app/game/game_room.py. The figure follows from the
+// colour alone, so it never hints at a role.
+export const PALETTE = [
+  "#4ade80",
+  "#3b82f6",
+  "#fb923c",
+  "#a855f7",
+  "#fde047",
+  "#ec4899",
+  "#67e8f9",
+  "#f8fafc",
+  "#a8763e",
+  "#65a30d",
+  "#94a3b8",
+  "#f9a8d4",
+];
+
+export function characterIndexFor(color) {
+  const i = PALETTE.indexOf(color);
+  return i < 0 ? 0 : i % CHARACTER_COUNT;
+}
 
 /**
  * Compute CSS background-image properties for a sprite key.
@@ -39,14 +72,11 @@ export const SPRITES = {
 export function spriteCss(key) {
   const s = SPRITES[key];
   if (!s) return null;
-  const sizeX = s.cols * 100;
-  const sizeY = s.rows * 100;
-  // Edge case: with cols=1 or rows=1, position math divides by zero.
   const posX = s.cols > 1 ? (s.col / (s.cols - 1)) * 100 : 0;
   const posY = s.rows > 1 ? (s.row / (s.rows - 1)) * 100 : 0;
   return {
     backgroundImage: `url(${s.sheet})`,
-    backgroundSize: `${sizeX}% ${sizeY}%`,
+    backgroundSize: `${s.cols * 100}% ${s.rows * 100}%`,
     backgroundPosition: `${posX}% ${posY}%`,
     backgroundRepeat: "no-repeat",
   };
@@ -73,28 +103,28 @@ export function loadSheet(url) {
   return img;
 }
 
+export function preloadGameSheets() {
+  for (const atlas of [ICONS, CHARACTERS]) loadSheet(atlas.sheet);
+}
+
+/** {img, sx, sy, sw, sh} once the sheet is loaded, else null. */
+export function spriteSource(key) {
+  const s = SPRITES[key];
+  if (!s) return null;
+  const img = loadSheet(s.sheet);
+  if (!img.complete || !img.naturalWidth) return null;
+  const sw = img.naturalWidth / s.cols;
+  const sh = img.naturalHeight / s.rows;
+  return { img, sx: s.col * sw, sy: s.row * sh, sw, sh };
+}
+
 /**
- * Draw a sprite onto a canvas context at world coords (x, y) sized (w, h).
- * The image is loaded asynchronously; if not yet loaded, this function
- * returns false so the caller can render a fallback.
+ * Draw a sprite centred on (x, y). Returns false while the sheet is loading so
+ * the caller can render a fallback.
  */
 export function drawSprite(ctx, key, x, y, w, h) {
-  const s = SPRITES[key];
+  const s = spriteSource(key);
   if (!s) return false;
-  const img = loadSheet(s.sheet);
-  if (!img.complete || !img.naturalWidth) return false;
-  const tileW = img.naturalWidth / s.cols;
-  const tileH = img.naturalHeight / s.rows;
-  ctx.drawImage(
-    img,
-    s.col * tileW,
-    s.row * tileH,
-    tileW,
-    tileH, // source
-    x - w / 2,
-    y - h / 2,
-    w,
-    h // destination (centered)
-  );
+  ctx.drawImage(s.img, s.sx, s.sy, s.sw, s.sh, x - w / 2, y - h / 2, w, h);
   return true;
 }

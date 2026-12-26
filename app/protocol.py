@@ -6,6 +6,7 @@ from typing import (  # noqa: UP035 (Union needed for 3.9 compat via Pydantic)
 
 from pydantic import BaseModel, ConfigDict, Discriminator, Field
 from pydantic.alias_generators import to_camel
+from pydantic_core import to_json
 
 
 def _camel_config() -> ConfigDict:
@@ -134,6 +135,9 @@ class RejoinPayload(BaseModel):
     model_config = _camel_config()
     room_code: str
     player_id: str
+    # Optional here, so that a client without one gets REJOIN_NOT_AVAILABLE
+    # like for an unknown player instead of a validation error.
+    rejoin_token: str | None = None
 
 
 class Rejoin(BaseModel):
@@ -283,6 +287,31 @@ class RemoveBot(BaseModel):
     payload: RemoveBotPayload
 
 
+# --- chat + emotes ------------------------------------------------------------
+
+
+class SendChatPayload(BaseModel):
+    model_config = _camel_config()
+    text: str
+
+
+class SendChat(BaseModel):
+    model_config = _camel_config()
+    type: Literal["send_chat"]
+    payload: SendChatPayload
+
+
+class SendEmotePayload(BaseModel):
+    model_config = _camel_config()
+    emote: str
+
+
+class SendEmote(BaseModel):
+    model_config = _camel_config()
+    type: Literal["send_emote"]
+    payload: SendEmotePayload
+
+
 IncomingMessage = Annotated[
     JoinRoom
     | Rejoin
@@ -306,7 +335,9 @@ IncomingMessage = Annotated[
     | SetPreferredRole
     | UseAbility
     | AddBot
-    | RemoveBot,
+    | RemoveBot
+    | SendChat
+    | SendEmote,
     Discriminator("type"),
 ]
 
@@ -319,7 +350,7 @@ class _IncomingEnvelope(BaseModel):
 
 
 def parse_incoming(raw: dict[str, Any]) -> IncomingMessage:
-    # Pydantic resolves the discriminated union from the raw dict — mypy
+    # Pydantic resolves the discriminated union from the raw dict - mypy
     # can't follow that flow through ``_IncomingEnvelope``, so suppress the
     # arg-type complaint here. Round-trip behaviour is covered by
     # tests/test_protocol.py.
@@ -334,7 +365,9 @@ class RoomJoinedMsg(BaseModel):
     room_code: str
     player_id: str
     is_host: bool
-    map: dict[str, Any] = Field(default_factory=dict)
+    # The only message that ever carries it, and only to its owner.
+    rejoin_token: str
+    # plus "map", see encode()
 
 
 class LobbyStateMsg(BaseModel):
@@ -343,7 +376,7 @@ class LobbyStateMsg(BaseModel):
     players: list[dict[str, Any]]
     available_maps: list[dict[str, Any]] = Field(default_factory=list)
     selected_map_id: str = ""
-    map: dict[str, Any] = Field(default_factory=dict)
+    # plus "map" if this client does not have it yet, see encode()
 
 
 class MeetingBody(BaseModel):
@@ -370,7 +403,7 @@ class MeetingAlive(BaseModel):
 class MeetingContext(BaseModel):
     """Tier 3.6: discussion fuel block embedded in `meeting`. Keys are
     camelCase on the wire (the frontend reads `reporterName`, `recentEvents`).
-    Modelling this explicitly keeps the alias generator authoritative — manual
+    Modelling this explicitly keeps the alias generator authoritative - manual
     dict-building was drifting from the rest of the protocol."""
 
     model_config = _camel_config()
@@ -381,7 +414,15 @@ class MeetingContext(BaseModel):
 
 
 class GameStateMsg(BaseModel):
-    model_config = _camel_config()
+    """Per-viewer snapshot. Documents and types the wire shape.
+
+    The server sends the dict from ``GameRoom.public_state_for`` as it is, see
+    ``encode_game_state``. This model used to sit in between and silently
+    dropped every key it did not know. tests/test_wire_state.py keeps model and
+    dict in step.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
     phase: str
     remaining_seconds: int
     release_progress: int = 0
@@ -394,6 +435,13 @@ class GameStateMsg(BaseModel):
     meeting: dict[str, Any] | None = None
     events: list[dict[str, Any]] = Field(default_factory=list)
     bodies: list[dict[str, Any]] = Field(default_factory=list)
+    roster: list[dict[str, Any]] = Field(default_factory=list)
+    meltdown: dict[str, Any] | None = None
+    lights_off: bool = False
+    comms_down: bool = False
+    sabotage_panels: list[dict[str, Any]] = Field(default_factory=list)
+    vents: list[dict[str, Any]] = Field(default_factory=list)
+    final_summary: dict[str, Any] | None = None
 
 
 class PrivateRoleMsg(BaseModel):
@@ -425,6 +473,11 @@ class PrivateStateMsg(BaseModel):
     coffee_energy: float = 100.0
     coffee_max: float = 100.0
     ability_used: bool = False
+    # Line-of-sight radius in px, 0 = unlimited (ghosts, meetings).
+    vision_radius: float = 0.0
+    in_lava: bool = False
+    # Ids of the other chaos agents, always empty for the release team.
+    chaos_mates: list[str] = Field(default_factory=list)
 
 
 class ErrorMsg(BaseModel):
@@ -475,6 +528,41 @@ class MiniGameCompletedMsg(BaseModel):
     reason: str = ""
 
 
-def envelope(type_: str, payload: BaseModel) -> dict[str, Any]:
-    """Wrap a payload model into the {type, payload} wire format."""
-    return {"type": type_, "payload": payload.model_dump(by_alias=True)}
+class ChatMessageMsg(BaseModel):
+    model_config = _camel_config()
+    seq: int
+    player_id: str
+    name: str
+    color: str
+    text: str
+    is_ghost: bool = False
+    is_bot: bool = False
+
+
+def encode(type_: str, payload: BaseModel, map_json: str | None = None) -> str:
+    """Serialize a payload model into the ``{type, payload}`` wire frame. A map
+    is by far the largest part of a frame, so it comes in serialized."""
+    body = payload.model_dump_json(by_alias=True)
+    if map_json is not None:
+        body = f'{body[:-1]},"map":{map_json}}}'
+    return f'{{"type":"{type_}","payload":{body}}}'
+
+
+SharedFields = dict[tuple[str, ...], str]
+
+
+def encode_game_state(state: dict[str, Any], base: dict[str, Any], shared: SharedFields) -> str:
+    """Build a ``game_state`` frame from ``GameRoom.public_state_for``.
+
+    Most values are the very objects from ``base``, the same for all viewers of
+    a tick. Those are serialized once and kept in ``shared``, only what was
+    filtered for this viewer is serialized per frame.
+    """
+    own = {key: value for key, value in state.items() if value is not base.get(key)}
+    own_keys = tuple(own)
+    common = shared.get(own_keys)
+    if common is None:
+        common = to_json({k: v for k, v in state.items() if k not in own}).decode()[1:-1]
+        shared[own_keys] = common
+    fields = ",".join(part for part in (common, to_json(own).decode()[1:-1]) if part)
+    return f'{{"type":"game_state","payload":{{{fields}}}}}'

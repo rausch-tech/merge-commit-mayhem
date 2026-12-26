@@ -43,7 +43,7 @@ def _start_mini_game_for(room: GameRoom, pid: str, task_id: str = "fix_unit_test
 
 def test_two_players_can_have_simultaneous_mini_games():
     """Different players on different mini-game tasks must each get their
-    own session. The active_mini_games dict keys by player_id — no cross-
+    own session. The active_mini_games dict keys by player_id - no cross-
     pollination."""
     room, ids = _started(player_count=4)
     _start_mini_game_for(room, ids[0], task_id="fix_unit_tests")
@@ -126,7 +126,7 @@ def test_completion_via_apply_input_triggers_reward_exactly_once():
     # Task is in cooldown (not available, not in_progress).
     assert room.tasks["fix_unit_tests"].status == "cooldown"
 
-    # Follow-up inputs do nothing — there's no session to address.
+    # Follow-up inputs do nothing - there's no session to address.
     with pytest.raises(GameRoomError) as exc:
         room.apply_mini_game_input(pid, "click", {"testId": "t0"})
     assert exc.value.code == "NO_ACTIVE_MINI_GAME"

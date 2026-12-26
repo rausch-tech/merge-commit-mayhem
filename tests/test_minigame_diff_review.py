@@ -1,4 +1,4 @@
-"""Tier 3.7 — DiffReview plugin tests (Spot-the-Bug)."""
+"""Tier 3.7 - DiffReview plugin tests (Spot-the-Bug)."""
 
 import pytest
 

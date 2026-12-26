@@ -3,7 +3,7 @@
 Living in their own module so the controller modules don't have to
 ``from app.game.game_room import ...`` and rebuild a circular dependency.
 GameRoom owns the **instances**; controllers reach in through their
-``self._room`` reference. Keep this module light — pure data only, no
+``self._room`` reference. Keep this module light - pure data only, no
 gameplay logic.
 """
 
@@ -38,6 +38,18 @@ class EventEntry:
     message: str  # plain German text shown to all players
 
 
+@dataclass(frozen=True)
+class ChatEntry:
+    seq: int  # monotonic per room, never reset
+    player_id: str
+    name: str
+    color: str
+    text: str
+    is_ghost: bool
+    is_bot: bool
+    recipient_ids: frozenset[str]
+
+
 @dataclass
 class TaskRuntime:
     definition: TaskDefinition
@@ -54,6 +66,16 @@ class SabotageRuntime:
     cooldown_remaining: float = 0.0
     # True for coffee_outage while coffee==0, for meeting while meeting_active_for>0.
     active: bool = False
+
+
+@dataclass(frozen=True)
+class SabotageTrace:
+    """What the QA ability can find out about a sabotage. Deliberately without
+    the agent, so it cannot leak."""
+
+    title: str
+    room_title: str
+    remaining_seconds: float  # round clock when it was triggered
 
 
 @dataclass

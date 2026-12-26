@@ -9,7 +9,7 @@ body:
         Danke für den Report. Bitte fülle die Felder aus, damit wir das
         Problem schnell reproduzieren und einordnen können.
 
-        **Sicherheitsprobleme bitte nicht hier melden** — siehe
+        **Sicherheitsprobleme bitte nicht hier melden**, siehe
         [SECURITY.md](../blob/main/SECURITY.md).
   - type: textarea
     id: what-happened
@@ -37,7 +37,7 @@ body:
     attributes:
       label: Client
       options:
-        - Browser (live, prod-is-lava.dev)
+        - Browser (öffentlicher Server)
         - Browser (lokal)
         - Godot-3D (web export)
         - Godot-3D (Editor)
@@ -49,7 +49,7 @@ body:
     id: commit
     attributes:
       label: Git-Commit oder Datum
-      description: Wenn lokal — `git rev-parse HEAD`. Sonst Datum/Uhrzeit der Live-Session.
+      description: Lokal bitte `git rev-parse HEAD`. Sonst Datum/Uhrzeit der Live-Session.
       placeholder: "z. B. 0c39ecf oder 2026-04-28 19:30 CET"
   - type: textarea
     id: logs

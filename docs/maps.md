@@ -1,14 +1,14 @@
 # Map JSON Schema
 
 A map is a single JSON file describing the physical layout that the game engine
-interprets. The default map lives at `/maps/default.json`. New maps can be added
-by dropping further JSON files in that directory and (later) selecting them from
-the lobby; for now only the default is loaded.
+interprets. All maps live in `/maps/*.json` and are loaded at startup; the host
+picks one in the lobby. The preselected map is `office_complex`. New maps are
+added by dropping further JSON files into that directory.
 
 Maps können auch im Browser-Editor unter `/editor` erstellt werden. Der Editor
-ist ein rein clientseitiges Tool: er erzeugt JSON-Dateien in genau diesem
-Schema, modifiziert keinen Server-State und kann bestehende Maps zur Bearbeitung
-laden.
+erzeugt JSON-Dateien in genau diesem Schema und kann bestehende Maps laden. Direkt
+auf dem Server speichern geht nur, wenn dort `MCM_EDITOR_SAVE=1` gesetzt ist
+(lokale Sitzungen). Sonst die Map herunterladen und committen.
 
 ## Top-level
 
@@ -31,7 +31,7 @@ laden.
 
 Each room is an axis-aligned rectangle. Optional Godot/3D fields let
 the 3D client pick floor materials, ceiling height, ambient lighting,
-and per-room sound zones — the browser ignores them.
+and per-room sound zones - the browser ignores them.
 
 ```jsonc
 {
@@ -57,7 +57,7 @@ and per-room sound zones — the browser ignores them.
 rectangles minus any doors. For each pair of adjacent rooms the shared
 edge becomes a wall (with door cutouts); for each room edge that is
 neither shared with another room nor on the map outer boundary, that
-edge becomes a perimeter wall. Map-perimeter edges are NOT walled —
+edge becomes a perimeter wall. Map-perimeter edges are NOT walled -
 the server's MovementController clamps the player to the map bounds.
 
 This means: to "open" a passage between two adjacent rooms, you add a
@@ -96,7 +96,7 @@ client ignores it.
 ### Pre-Slice-3 schema (deprecated)
 
 Maps written before 2026-04-27 used `wallLines: [{axis, position, doors}]`
-to define walls explicitly. That field is gone — use the one-shot
+to define walls explicitly. That field is gone - use the one-shot
 migration script:
 
 ```bash
@@ -138,9 +138,9 @@ object has a center position, a bounding box (width × height), a logical
   "kind": "desk", // logical asset key (see catalogue below)
   "rotation": 0, // axis-aligned: 0 / 90 / 180 / 270 only
   "blocksMovement": true, // true (default) = added to wall collision
-  "taskId": "fix_unit_tests", // optional — replaces standalone TaskAnchor
-  "objectType": "qa_terminal", // optional — sabotage trigger binding
-  "sabotageRepairId": "lights_out", // optional — replaces standalone SabotagePanel
+  "taskId": "fix_unit_tests", // optional - replaces standalone TaskAnchor
+  "objectType": "qa_terminal", // optional - sabotage trigger binding
+  "sabotageRepairId": "lights_out", // optional - replaces standalone SabotagePanel
 }
 ```
 
@@ -158,28 +158,28 @@ map can use either system or mix them during migration.
 **Why MapObjects exist.** Two reasons.
 
 1. _Physical realism._ The mockup (`images/ingame.png`) shows offices
-   crammed with desks, server racks, kitchen counters — props that
+   crammed with desks, server racks, kitchen counters - props that
    visually fill space and physically block the player. The wall-line
    abstraction can't represent free-standing furniture; MapObjects can.
 2. _Client-agnostic asset wiring._ The browser renders each MapObject as
    a coloured rectangle with a `kind` label (placeholder; see
    `static/render.js:MAP_OBJECT_STYLE`). The Godot client maps the same
-   `kind` to a real `.gltf` PackedScene from the KayKit Bits Bundle —
+   `kind` to a real `.gltf` PackedScene from the KayKit Bits Bundle -
    one server payload, two visual treatments, no asset paths on the wire.
 
 ### Kind catalogue
 
 **Source of truth: [`maps/kinds.json`](../maps/kinds.json).** Beim
-Hinzufuegen eines Kinds **nur dort ergaenzen** — alle Konsumenten lesen die
+Hinzufuegen eines Kinds **nur dort ergaenzen** - alle Konsumenten lesen die
 Registry zur Laufzeit:
 
-- **Backend-Validator** (`app/game/game_map.py`) — Pydantic `@field_validator`
+- **Backend-Validator** (`app/game/game_map.py`): Pydantic `@field_validator`
   auf `MapObject.kind` rejected unbekannte Kinds beim Map-Load.
 - **Browser-Frontend** (`static/kinds.js` + `static/render.js` via
-  `kindBrowser2d()`) — fetcht `/api/kinds` beim Boot.
-- **Editor-Palette** (`static/editor/editor-kinds.js`) — gleicher Fetch.
-- **3D-Editor-Vorschau** (`static/editor/editor-preview-3d.js`) — gleicher Fetch.
-- **Godot-3D-Client** (`godot-3d/scripts/kinds_loader.gd`) — `KindsLoader`
+  `kindBrowser2d()`) - fetcht `/api/kinds` beim Boot.
+- **Editor-Palette** (`static/editor/editor-kinds.js`): gleicher Fetch.
+- **3D-Editor-Vorschau** (`static/editor/editor-preview-3d.js`): gleicher Fetch.
+- **Godot-3D-Client** (`godot-3d/scripts/kinds_loader.gd`): `KindsLoader`
   fetcht `/api/kinds`, fällt auf `res://maps/kinds.json` zurück wenn der
   Backend offline ist.
 
@@ -214,21 +214,21 @@ JSON-Registry:
 | `crate`               | 70×70        | yes      | Legacy Basement            | `#78350f` rust        | Space Base/`cargo_A.fbx`                    |
 | `old_workstation`     | 110×60       | optional | Legacy Basement            | `#44403c` stone       | Furniture/`desk_decorated.fbx`              |
 
-Unknown kinds **fail loud** — the Pydantic validator rejects them at
+Unknown kinds **fail loud** - the Pydantic validator rejects them at
 map-load time with a clear error pointing to `maps/kinds.json`. So the
 palette below is exhaustive: every kind that's in a `maps/*.json` is
 listed here.
 
 ## Server behaviour
 
-The map is loaded once at startup (`app/game/game_map.DEFAULT_MAP`) and sent
+Maps are loaded and validated at startup (`app/game/game_map.py`) and sent
 to each client inside the `room_joined` payload. The client renders rooms,
-walls, and `mapObjects` directly from this data — no hardcoded layout in the
+walls, and `mapObjects` directly from this data - no hardcoded layout in the
 frontend.
 
 Wall rectangles are computed server-side via `compute_walls()` (lines
 plus blocking-MapObject AABBs) and also recomputed client-side in
-`render.js:computeWallsClient()`. The browser renderer additionally
-draws every `mapObject` as a colour-coded rectangle so props remain
-visually distinct from walls; collision behaviour is identical in both
-worlds because the same AABB derivation runs server- and client-side.
+`static/map-geometry.js:computeWalls()` and in
+`godot-3d/scripts/fx/wall_geometry.gd`. Every client draws the `mapObjects`
+themselves (2D: `static/furniture.js`, 3D: `prop_factory.gd`). Collision is
+decided by the server only.

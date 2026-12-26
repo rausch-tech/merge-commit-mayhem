@@ -1,4 +1,4 @@
-// Tier 3.1 — Mini-Game modal wrapper.
+// Mini-game modal wrapper.
 //
 // Subscribes to mini_game_started / mini_game_state / mini_game_completed
 // frames, looks up the renderer for the active miniGameId and forwards
@@ -18,6 +18,9 @@ export class MiniGameModal {
     this.activeTaskId = null;
 
     this.cancelBtn.addEventListener("click", () => this._cancel());
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.isOpen()) this._cancel();
+    });
   }
 
   isOpen() {
@@ -39,7 +42,7 @@ export class MiniGameModal {
       return;
     }
     this.titleEl.textContent = payload.title || payload.miniGameId;
-    this.bodyEl.innerHTML = "";
+    this.bodyEl.replaceChildren();
     this.activeTaskId = payload.taskId;
     this.activeRenderer = new RendererCls(this.bodyEl, this._makeSender());
     this.activeRenderer.onStart?.(payload.view);
@@ -60,7 +63,7 @@ export class MiniGameModal {
 
   _cancel() {
     if (!this.activeTaskId) return;
-    // Tier 3.1: cancel reuses task_hold_stop (server checks if a mini-game is
+    // Cancel reuses task_hold_stop (server checks if a mini-game is
     // active for this player and routes accordingly).
     this.ws.send("task_hold_stop", { taskId: this.activeTaskId });
   }
@@ -69,6 +72,6 @@ export class MiniGameModal {
     this.root.classList.add("hidden");
     this.activeRenderer = null;
     this.activeTaskId = null;
-    this.bodyEl.innerHTML = "";
+    this.bodyEl.replaceChildren();
   }
 }

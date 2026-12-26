@@ -1,4 +1,4 @@
-// Tier 3.4 — CoffeePour renderer.
+// CoffeePour renderer.
 //
 // View shape (server public_view):
 //   { elapsed, cycleSeconds, sweetMin, sweetMax, attempts, lastAttemptFill,
@@ -8,7 +8,7 @@
 // und beginnt dann wieder bei 0. Der Spieler tippt einmal STOP. Der Server
 // validiert; bei Daneben kommt ein neuer Frame mit elapsed≈0 und einem
 // inkrementierten attempts-Counter. Die Animation extrapoliert lokal aus
-// der Server-Zeit zwischen Frames — Validierung bleibt serverseitig.
+// der Server-Zeit zwischen Frames; Validierung bleibt serverseitig.
 
 export class CoffeePourRenderer {
   constructor(containerEl, sendInput) {
@@ -23,12 +23,12 @@ export class CoffeePourRenderer {
   }
 
   onStart(view) {
-    this.root.innerHTML = "";
+    this.root.replaceChildren();
     this.root.classList.add("mini-game-coffee-root");
 
     const desc = document.createElement("p");
     desc.className = "mini-game-progress";
-    desc.textContent = "Tippe STOP, wenn die Tasse im gruenen Bereich ist.";
+    desc.textContent = "Tippe STOP, wenn die Tasse im grünen Bereich ist.";
     this.root.appendChild(desc);
 
     this.statusEl = document.createElement("p");
@@ -77,10 +77,10 @@ export class CoffeePourRenderer {
       this.statusEl.classList.add("status-success");
     } else if (view.attempts > 0) {
       const pct = Math.round((view.lastAttemptFill ?? 0) * 100);
-      this.statusEl.textContent = `Daneben (${pct}%) — nochmal!`;
+      this.statusEl.textContent = `Daneben (${pct}%), noch einmal!`;
       this.statusEl.classList.remove("status-success");
     } else {
-      this.statusEl.textContent = "Versuch 1 — warten und tippen.";
+      this.statusEl.textContent = "Erster Versuch: warten und tippen.";
       this.statusEl.classList.remove("status-success");
     }
   }

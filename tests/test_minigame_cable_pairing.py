@@ -1,4 +1,4 @@
-"""Tier 3.3 — CablePairing plugin tests."""
+"""Tier 3.3 - CablePairing plugin tests."""
 
 import pytest
 
@@ -8,7 +8,7 @@ from app.game.minigames.cable_pairing import COLORS, NUM_PAIRS, CablePairing
 
 def _matching_pair(state):
     """Return (sourceId, destinationId) for the first source whose color
-    matches one of the destinations — i.e. a guaranteed valid connection."""
+    matches one of the destinations - i.e. a guaranteed valid connection."""
     for src in state["sources"]:
         for dst in state["destinations"]:
             if src["color"] == dst["color"]:

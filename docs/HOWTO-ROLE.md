@@ -16,7 +16,7 @@ DATA_WIZARD = RoleDefinition(
     title="Data Wizard",
     team="release_team",
     description=(
-        "Du bist Data Wizard. Logs, Metriken, Dashboards — du weißt, was die "
+        "Du bist Data Wizard. Logs, Metriken, Dashboards - du weißt, was die "
         "Pipeline gerade tut, ohne sie zu fragen."
     ),
     short_blurb="Daten-Spezialist • Logs & Metriken",
@@ -32,11 +32,11 @@ DATA_WIZARD = RoleDefinition(
 )
 ```
 
-Pflichtfelder: `id`, `title`, `team` (`release_team` oder `chaos_agents`), `description`, `short_blurb`. Alles andere hat Defaults — aber für eine spürbare Rolle willst du mindestens eine `strength_categories`-Liste setzen.
+Pflichtfelder: `id`, `title`, `team` (`release_team` oder `chaos_agents`), `description`, `short_blurb`. Alles andere hat Defaults - aber für eine spürbare Rolle willst du mindestens eine `strength_categories`-Liste setzen.
 
 **Coffee-Profil:** `coffee_decay_modifier` 1.0 = neutral, 1.5 = drains fast (DevOps), 0.5 = sips slowly (Caffeine Collector). `max_coffee` darf > 100 sein.
 
-**Ability:** Optional. Falls gesetzt, muss `ability_id` in `apply_use_ability` (in `app/game/game_room.py`) als `elif`-Zweig implementiert werden — siehe Schritt 3.
+**Ability:** Optional. Falls gesetzt, muss `ability_id` in `apply_use_ability` (in `app/game/game_room.py`) als `elif`-Zweig implementiert werden - siehe Schritt 3.
 
 **Singleton:** True ⇒ Server gibt diese Rolle max. 1× pro Runde, auch wenn mehrere Spieler sie als Wunschrolle markieren.
 
@@ -51,9 +51,9 @@ RELEASE_ROLES: tuple[RoleDefinition, ...] = (
 )
 ```
 
-Bei Chaos-Rollen analog `CHAOS_ROLES = (...)` ergänzen — aber: **Chaos-Wunschrolle wird ignoriert**, das ist Geheimhaltungs-Design. Die Lobby-Wunschrolle wird nur für Release berücksichtigt.
+Bei Chaos-Rollen analog `CHAOS_ROLES = (...)` ergänzen - aber: **Chaos-Wunschrolle wird ignoriert**, das ist Geheimhaltungs-Design. Die Lobby-Wunschrolle wird nur für Release berücksichtigt.
 
-`assign()` selbst musst du nicht ändern — der Algorithmus ist generisch, er pickt aus `RELEASE_ROLES` / `CHAOS_ROLES` mit Singleton-Cap und Wunsch-Best-Effort.
+`assign()` selbst musst du nicht ändern - der Algorithmus ist generisch, er pickt aus `RELEASE_ROLES` / `CHAOS_ROLES` mit Singleton-Cap und Wunsch-Best-Effort.
 
 ## 3. Ability-Logik (falls gesetzt)
 
@@ -70,15 +70,15 @@ elif ability == "trace_query":
     result["traceMessage"] = "Letzte Sabotagen markiert."
 ```
 
-> **Convention:** Eine Ability mutiert Room-State (Pipeline, Coffee, Phase, ...) oder emittet ein Event — niemals beides gleichzeitig zu viel auf einmal. Wenn du ein neues Phase-Verhalten willst (wie Standup), ruf `self._meeting_ctl.begin_meeting(...)` auf statt copy/paste.
+> **Convention:** Eine Ability mutiert Room-State (Pipeline, Coffee, Phase, ...) oder emittet ein Event - niemals beides gleichzeitig zu viel auf einmal. Wenn du ein neues Phase-Verhalten willst (wie Standup), ruf `self._meeting_ctl.begin_meeting(...)` auf statt copy/paste.
 
 ## 4. Frontend-Anbindung
 
-**Role-Card-Modal** (`static/role_intro.js`): rendert automatisch alles aus `private_role.payload` — Title, Description, Strengths, Ability. Keine Änderung nötig.
+**Role-Card-Modal** (`static/role_intro.js`): rendert automatisch alles aus `private_role.payload` - Title, Description, Strengths, Ability. Keine Änderung nötig.
 
 **HUD-Pille** (`static/hud.js`): zeigt den `role.title` aus `private_role`. Keine Änderung nötig.
 
-**Ability-Button** (`static/main.js`): rendert wenn `private_role.ability_id` gesetzt ist. Falls die Ability ein neues Trigger-UI braucht (z.B. "klicke einen Spieler"), muss das hier ergänzt werden — sonst nichts.
+**Ability-Button** (`static/main.js`): rendert wenn `private_role.ability_id` gesetzt ist. Falls die Ability ein neues Trigger-UI braucht (z.B. "klicke einen Spieler"), muss das hier ergänzt werden - sonst nichts.
 
 ## 5. Tests
 
@@ -108,13 +108,13 @@ def test_trace_query_ability_emits_event():
     assert len(room.events) > before_events
 ```
 
-**Common gotcha:** Wenn die Rolle in der Test-Suite nicht auftaucht, hast du wahrscheinlich `RELEASE_ROLES` nicht ergänzt — `assign()` zieht nur aus dieser Liste.
+**Common gotcha:** Wenn die Rolle in der Test-Suite nicht auftaucht, hast du wahrscheinlich `RELEASE_ROLES` nicht ergänzt - `assign()` zieht nur aus dieser Liste.
 
 ## 6. Map-Compatibility
 
 Eine neue Rolle braucht **keine Map-Änderungen**. Spawn-Points sind generisch, `task_speed_multiplier` greift kategoriebasiert auf alle existierenden Tasks zu.
 
-Falls du eine **neue Task-Kategorie** für die Rolle einführen willst (z.B. `data` für Data Wizard), gehört das in eine eigene Slice — Task-Definitionen müssten dann auch `category="data"` eintragen, sonst hat die Rolle nichts woran sie spürbar wird.
+Falls du eine **neue Task-Kategorie** für die Rolle einführen willst (z.B. `data` für Data Wizard), gehört das in eine eigene Slice - Task-Definitionen müssten dann auch `category="data"` eintragen, sonst hat die Rolle nichts woran sie spürbar wird.
 
 ---
 
@@ -124,7 +124,7 @@ Falls du eine **neue Task-Kategorie** für die Rolle einführen willst (z.B. `da
 - `app/game/game_room.py:apply_use_ability`: +6 LoC (falls Ability)
 - `tests/test_roles.py`: +40 LoC (3–5 Tests)
 
-Total ~80 LoC. Frontend braucht typischerweise null Änderung — die Rolle taucht im Role-Intro-Modal automatisch auf.
+Total ~80 LoC. Frontend braucht typischerweise null Änderung - die Rolle taucht im Role-Intro-Modal automatisch auf.
 
 ---
 
@@ -133,4 +133,4 @@ Total ~80 LoC. Frontend braucht typischerweise null Änderung — die Rolle tauc
 - **Rolle ohne `category` in einer der bestehenden Tasks.** Dann hat sie keine spürbaren Stärken. Mindestens eine bestehende Kategorie matchen.
 - **Public-broadcast der Rolle.** `RoleInfo` darf NUR via `manager.send_to_player(room, pid, ...)` an den Owner. Jeder `manager.broadcast(...)`-Pfad mit Rolle ist ein Leak.
 - **Chaos-Variante mit anderer Mechanik.** Chaos-Rollen unterscheiden sich nur in `available_sabotages`. Wenn du chaos-spezifische Mechaniken willst → eigene Slice, weil Movement/Take-Down etc. global sind.
-- **Ability-Cooldown pro Tick zählen.** Abilities sind 1×/Runde. `player.ability_used` wird gesetzt und auf `reset_for_new_round` zurückgesetzt — nichts dazu erfinden.
+- **Ability-Cooldown pro Tick zählen.** Abilities sind 1×/Runde. `player.ability_used` wird gesetzt und auf `reset_for_new_round` zurückgesetzt - nichts dazu erfinden.

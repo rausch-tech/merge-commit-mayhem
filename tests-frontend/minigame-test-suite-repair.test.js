@@ -61,4 +61,17 @@ describe("TestSuiteRepairRenderer", () => {
     const progressLines = container.querySelectorAll(".mini-game-progress");
     expect(progressLines[1].textContent).toMatch(/#3/);
   });
+
+  it("says so when the very first click was wrong", () => {
+    renderer.onStart(VIEW);
+    const miss = container.querySelector(".mini-game-miss");
+    expect(miss.textContent).toBe("");
+    container.querySelector(".mini-game-test").click(); // order 3, expected 1
+    renderer.onUpdate(VIEW); // the server resets, the view stays the same
+    expect(miss.textContent).toBe("Falsch. Alles zurück auf Anfang.");
+    expect(container.querySelector(".mini-game-test-list.shake")).toBeTruthy();
+    container.querySelectorAll(".mini-game-test")[1].click();
+    renderer.onUpdate({ ...VIEW, nextOrder: 2 });
+    expect(miss.textContent).toBe("");
+  });
 });

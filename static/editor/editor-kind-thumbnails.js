@@ -1,17 +1,17 @@
-// MCM Map-Editor — kind-library thumbnails.
+// MCM Map-Editor - kind-library thumbnails.
 //
 // Pro MapObject-Kind ein kleines 3D-Thumbnail offscreen rendern, sodass die
 // linke Bibliotheks-Leiste das echte Mesh zeigt statt einer farbigen Box.
 //
 // Architektur: ein einziger WebGLRenderer + Scene + Camera, geteilt über alle
-// Kinds — keine 25 WebGL-Kontexte. Render-Aufträge serialisieren wir, damit
+// Kinds - keine 25 WebGL-Kontexte. Render-Aufträge serialisieren wir, damit
 // die Drawing-Buffer-Snapshots nicht gegenseitig durcheinander rendern.
 // GLTFLoader kriegt einen kleinen URL-Cache, damit der gleiche Pack-Mesh nicht
 // zweimal geparst wird (Browser-HTTP-Cache spart den Fetch, wir sparen das
-// Parse). Errors fangen wir leise — der Aufrufer behält seinen Color-Swatch.
+// Parse). Errors fangen wir leise - der Aufrufer behält seinen Color-Swatch.
 //
 // Pivot-Konvention: Die Pipeline (Tier 4.0.2) vendored .gltf-Files mit
-// (X-Center, Y-Bottom, Z-Center)-Pivot — siehe docs/ASSET_SPEC.md §5. Wir
+// (X-Center, Y-Bottom, Z-Center)-Pivot - siehe docs/ASSET_SPEC.md §5. Wir
 // framing daher nach der konkreten BoundingBox, nicht nach Annahmen.
 
 import * as THREE from "three";
@@ -40,7 +40,7 @@ function _ensureRig() {
     preserveDrawingBuffer: true, // toDataURL braucht persistente Frame-Buffer
   });
   _renderer.setSize(SIZE, SIZE);
-  _renderer.setPixelRatio(1); // fixe Auflösung — kein Retina-Cost auf Boot
+  _renderer.setPixelRatio(1); // fixe Auflösung - kein Retina-Cost auf Boot
   _renderer.setClearColor(0x000000, 0);
 
   _scene = new THREE.Scene();
@@ -72,7 +72,7 @@ function _loadCached(url) {
 
 function _frameAndRender(prototype) {
   // Kopie, damit wir den Cache-Prototypen nicht in der Welt platzieren.
-  // GLTFLoader-Cache: clone() teilt Geometry/Material — kein Memory-Leak.
+  // GLTFLoader-Cache: clone() teilt Geometry/Material - kein Memory-Leak.
   const obj = prototype.clone();
 
   _scene.add(obj);
@@ -92,7 +92,7 @@ function _frameAndRender(prototype) {
   const fovRad = (_camera.fov * Math.PI) / 180;
   const camDist = (radius / Math.tan(fovRad / 2)) * 1.45;
 
-  // 35° elevation, 35° azimuth — leichte 3/4-Ansicht, zeigt Top + zwei Seiten.
+  // 35° elevation, 35° azimuth - leichte 3/4-Ansicht, zeigt Top + zwei Seiten.
   const elev = (35 * Math.PI) / 180;
   const azim = (35 * Math.PI) / 180;
   _camera.position.set(
@@ -112,10 +112,10 @@ function _frameAndRender(prototype) {
 /**
  * Rendert ein Thumbnail fuer den gegebenen `godot_asset`-Pfad
  * (`res://assets/...`) und gibt eine Data-URL zurueck. Liefert `null` wenn
- * kein Pfad oder GLTF-Load schlaegt fehl — Aufrufer behaelt seinen
+ * kein Pfad oder GLTF-Load schlaegt fehl - Aufrufer behaelt seinen
  * Color-Swatch in dem Fall.
  *
- * Render-Aufrufe werden global serialisiert — der gemeinsame Renderer haelt
+ * Render-Aufrufe werden global serialisiert - der gemeinsame Renderer haelt
  * nur einen Drawing-Buffer.
  */
 export function renderKindThumbnail(godotAsset) {
@@ -134,7 +134,7 @@ export function renderKindThumbnail(godotAsset) {
   });
 
   // Queue an die letzte Promise haengen, aber Fehler im Job nicht in die
-  // Queue durchsickern lassen — sonst blockt ein Failure die Folge-Kinds.
+  // Queue durchsickern lassen - sonst blockt ein Failure die Folge-Kinds.
   _renderQueue = job.catch(() => null);
   return job;
 }

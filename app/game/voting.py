@@ -1,5 +1,5 @@
 """Pure tally helpers for voting. Decoupled from GameRoom state so the
-unit tests stay tiny — they pass dict literals and tiny ad-hoc structs
+unit tests stay tiny - they pass dict literals and tiny ad-hoc structs
 instead of standing up a full game room.
 """
 

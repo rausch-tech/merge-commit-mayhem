@@ -1,8 +1,8 @@
-// MCM Map-Editor — Kind catalogue facade.
+// MCM Map-Editor - Kind catalogue facade.
 //
 // Pre-2026-04-27 this file held a hardcoded copy of the 25-kind catalogue.
 // The Godot team's maps/kinds.json migration (and the backend
-// /api/kinds endpoint) made it the single source of truth — this file
+// /api/kinds endpoint) made it the single source of truth - this file
 // now derives the editor-shaped catalogue from that registry at boot.
 //
 // We keep the pre-existing exports (KIND_CATALOGUE, KIND_BY_NAME,
@@ -17,7 +17,7 @@
 
 import { ensureKindsLoaded, kindEntries, seedKinds, clearKinds } from "/static/kinds.js";
 
-// Mutable exports — populated in-place by _populateFromRegistry.
+// Mutable exports - populated in-place by _populateFromRegistry.
 // Importers hold the same array/Map identity across the editor lifetime.
 export const KIND_CATALOGUE = [];
 export const KIND_BY_NAME = new Map();
@@ -28,7 +28,7 @@ export const KIND_CATEGORIES = [];
  * Call once at editor boot, before rendering anything that depends on
  * the catalogue (palette, validation, props sidebar).
  *
- * Throws on network/parse errors — caller should surface that to the UI
+ * Throws on network/parse errors - caller should surface that to the UI
  * so the designer notices an empty palette is not their fault.
  */
 export async function initKindsCatalogue() {
@@ -77,7 +77,7 @@ function _populateFromRegistry() {
   }
 
   // Categories appear in the order their first member shows up in the
-  // registry — the kinds.json layout becomes the editor-palette layout.
+  // registry - the kinds.json layout becomes the editor-palette layout.
   const seen = new Set();
   for (const entry of KIND_CATALOGUE) {
     if (seen.has(entry.category)) continue;

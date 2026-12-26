@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from app.game.game_map import DEFAULT_MAP, compute_walls
+from app.game.game_map import compute_walls, get_map_registry
 from app.game.game_room import GameRoom
 from app.game.models import InputState
 from app.game.sabotages import NORMAL_SPEED
@@ -12,15 +12,16 @@ from app.game.walls import (
     WALL_THICKNESS,
     resolve_wall_collision,
 )
+from tests.conftest import classic_map
 
-# Compute walls from the default map (replaces the old module-level WALLS constant).
-WALLS = compute_walls(DEFAULT_MAP)
+OFFICE = get_map_registry()["default"]
+WALLS = compute_walls(OFFICE)
 DOOR_WIDTH = DOOR_WIDTH_DEFAULT
 
 
 def _started_room_with_player(x: float, y: float) -> tuple[GameRoom, str]:
     """Create a room, place a single player at (x, y) and start in demo mode."""
-    room = GameRoom(code="WALL")
+    room = GameRoom(code="WALL", **classic_map())
     p = room.add_player("Solo")
     room.start(requesting_player_id=p.id, rng=random.Random(0), demo=True)
     p.x = x
@@ -86,7 +87,7 @@ def test_player_slides_along_wall_when_moving_diagonally():
     p = room.players[pid]
     # x is blocked at the wall: 1600 - 8 - 20 = 1572.
     assert p.x == pytest.approx(1572.0, abs=0.5)
-    # y advances diagonally — clearly forward of the start.
+    # y advances diagonally - clearly forward of the start.
     assert p.y > 100.0 + 30.0
 
 
@@ -126,7 +127,5 @@ def test_wall_segment_count_matches_design():
     map has 7 shared room-pair edges, each split into 2 segments by a
     single door → 14 room-derived walls. Plus one AABB per blocking
     MapObject (Tier 4 props)."""
-    from app.game.game_map import DEFAULT_MAP
-
-    blocking = sum(1 for o in DEFAULT_MAP.map_objects if o.blocks_movement)
+    blocking = sum(1 for o in OFFICE.map_objects if o.blocks_movement)
     assert len(WALLS) == 14 + blocking

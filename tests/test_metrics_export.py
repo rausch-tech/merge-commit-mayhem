@@ -1,4 +1,4 @@
-"""Tier 3.7.6 — JSONL metrics export per finished round."""
+"""Tier 3.7.6 - JSONL metrics export per finished round."""
 
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ def test_export_round_appends_to_existing_file(tmp_path: Path):
     _force_finish_without_export(room2, "chaos_agents", "Loss 1")
     written2 = export_round(room2, metrics_dir=tmp_path)
 
-    assert written1 == written2  # same filename — same date
+    assert written1 == written2  # same filename - same date
     lines = written1.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 2
     rooms = {json.loads(line)["roomCode"] for line in lines}
@@ -202,3 +202,18 @@ def test_finish_round_does_not_double_write_on_back_to_back_calls(tmp_path: Path
     files = list(tmp_path.glob("*.jsonl"))
     assert len(files) == 1
     assert len(files[0].read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_every_round_of_a_room_gets_its_own_line(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MCM_METRICS_DIR", str(tmp_path))
+    room = GameRoom(code="TWICE")
+    host = room.add_player("p0")
+    for i in range(1, 5):
+        room.add_player(f"p{i}")
+    for repairs in (3, 0):
+        room.start(host.id)
+        room.repairs_completed = repairs
+        room._finish_round("release_team", "Test")
+        room.reset_for_new_round()
+    lines = [json.loads(x) for f in tmp_path.glob("*.jsonl") for x in f.read_text().splitlines()]
+    assert [line["repairsCompleted"] for line in lines] == [3, 0]
