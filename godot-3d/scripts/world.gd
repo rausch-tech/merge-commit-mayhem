@@ -108,6 +108,7 @@ func _build_world() -> void:
 	players = PlayerSync.new()
 	players.name = "Players"
 	players.local_id = player_id
+	players.motion.setup(map_data)
 	players.teleported.connect(_on_teleported)
 	players.local_died.connect(_on_local_died)
 	players.emoted.connect(func(_id: String, at: Vector3) -> void: SfxProxy.play_at("emote", at))
@@ -234,6 +235,7 @@ func _apply_quality(level: int) -> void:
 func _process(delta: float) -> void:
 	if not _ready_done:
 		return
+	players.motion.bits = _input.sent_bits()
 	players.tick(delta)
 	var anchor: Character = players.anchor()
 	_update_proximity()
@@ -430,6 +432,7 @@ func _set_role(info: Dictionary) -> void:
 
 func _apply_private(payload: Dictionary) -> void:
 	private_state = payload
+	players.motion.speed = float(payload.get("moveSpeed", 0.0))
 	_proximity.takedown_ready = float(payload.get("takedownCooldownRemaining", 0.0)) <= 0.0
 	var mates: Dictionary = {}
 	if _proximity.is_chaos:
@@ -457,6 +460,8 @@ func _apply_state(state: Dictionary) -> void:
 	var playing: bool = phase == Protocol.PHASE_PLAYING
 	var melt_before: bool = meltdown.active
 	players.apply_state(state)
+	if not playing:
+		players.motion.speed = 0.0
 	interactables.apply_tasks(state.get("tasks", []))
 	var vents: Array = state.get("vents", [])
 	if not vents.is_empty():

@@ -9,7 +9,12 @@ aktuellen Repo-Stand verbinden sollte. Format lose an
 
 ### Version 2: Prod ist Lava (Dezember 2026)
 
-Noch nicht öffentlich erreichbar: Der Umzug auf den neuen Host steht aus.
+Live auf `https://prod-is-lava.dev` seit dem 26. Dezember 2026.
+
+#### Fixed
+
+- **3D-Client:** Beim Laufen stockte die eigene Figur, sobald ein Serverpaket ein paar Millisekunden zu spät kam. Sie läuft jetzt sofort los und gleicht sich mit dem Server ab, Mitspieler bekommen einen Puffer passend zur Leitung
+- **Pipeline:** Der Deploy-Aufruf an Coolify nutzt POST
 
 #### Added
 

@@ -12,6 +12,7 @@ signal emoted(id: String, at: Vector3)
 const CHARACTER_SCENE: PackedScene = preload("res://scenes/character.tscn")
 
 var clock: SnapshotClock = SnapshotClock.new()
+var motion: OwnMotion = OwnMotion.new()
 var local_id: String = ""
 var characters: Dictionary = {}   # id -> Character
 var roster: Dictionary = {}       # id -> roster entry
@@ -21,7 +22,7 @@ var _known_local: bool = false
 var _seen: Dictionary = {}
 
 func apply_state(state: Dictionary) -> void:
-	clock.on_snapshot()
+	clock.on_snapshot(int(state.get("tick", -1)))
 	for r in state.get("roster", []):
 		roster[str(r.get("id", ""))] = r
 	_seen.clear()
@@ -43,6 +44,7 @@ func _apply_player(id: String, p: Dictionary) -> void:
 		ch.teleported.connect(func(from: Vector3, to: Vector3, elapsed: float) -> void: teleported.emit(id, from, to, elapsed))
 		if id == local_id:
 			ch.fade = 0.99
+			ch.motion = motion
 		characters[id] = ch
 		add_child(ch)
 	elif ch.leaving:
@@ -54,6 +56,8 @@ func _apply_player(id: String, p: Dictionary) -> void:
 		emoted.emit(id, ch.position)
 	ch.push_snapshot(clock.head, float(p.get("x", 0)), float(p.get("y", 0)))
 	if id == local_id:
+		motion.alive = ch.is_alive
+		motion.on_server(float(p.get("x", 0)), float(p.get("y", 0)))
 		if _known_local and _local_alive and not ch.is_alive:
 			local_died.emit()
 		_local_alive = ch.is_alive
@@ -61,6 +65,7 @@ func _apply_player(id: String, p: Dictionary) -> void:
 
 func tick(delta: float) -> void:
 	clock.advance(delta)
+	motion.advance(delta)
 	var gone: String = ""
 	for id in characters:
 		var ch: Character = characters[id]

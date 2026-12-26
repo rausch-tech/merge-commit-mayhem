@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
+from pydantic_core import to_json
 
 from app.game.bots.navigation import nav_for
 from app.game.controllers.social import clean_text
@@ -208,7 +209,11 @@ def _json_of_map(game_map: GameMap) -> str:
     if hit is None:
         if len(_map_json) >= 32:  # only the editor keeps making new ones
             _map_json.clear()
-        hit = _map_json[id(game_map)] = (game_map, game_map.model_dump_json(by_alias=True))
+        # The walls go along ready-made: the client moves its own figure at once
+        # and must run into exactly what the server runs into.
+        walls = to_json(layout_for(game_map).walls).decode()
+        body = game_map.model_dump_json(by_alias=True)
+        hit = _map_json[id(game_map)] = (game_map, f'{body[:-1]},"collision":{walls}}}')
     return hit[1]
 
 
