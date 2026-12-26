@@ -26,7 +26,7 @@ const SCALE: float = 1.50
 # World units between two snapshots, walking is 0.15 per tick. Beyond this the
 # figure snaps. Whether it was a vent is decided by VentCheck.
 const TELEPORT_DISTANCE: float = 1.2
-const HISTORY: int = 8
+const HISTORY: int = 12
 const FADE_SPEED: float = 5.0
 const FOOTSTEP_DISTANCE: float = 0.62
 
@@ -45,6 +45,9 @@ var leaving: bool = false
 var speed: float = 0.0
 # Direction to look at while working; INF = keep the walking direction.
 var look_target: Vector3 = Vector3.INF
+
+# Only the own figure has one: it walks ahead of the server.
+var motion: OwnMotion = null
 
 var _times: PackedFloat64Array = PackedFloat64Array()
 var _points: PackedVector2Array = PackedVector2Array()
@@ -139,6 +142,10 @@ func push_snapshot(t: float, x_px: float, y_px: float) -> void:
 				teleported.emit(Vector3(last.x, 0.0, last.y), Vector3(p.x, 0.0, p.y), elapsed)
 	if _count == 0:
 		position = Vector3(p.x, 0.0, p.y)
+	if _count > 0 and _times[(_write + HISTORY - 1) % HISTORY] >= t:
+		# A second snapshot of the same tick replaces the first.
+		_points[(_write + HISTORY - 1) % HISTORY] = p
+		return
 	_times[_write] = t
 	_points[_write] = p
 	_write = (_write + 1) % HISTORY
@@ -168,10 +175,13 @@ func _sample(t: float) -> Vector2:
 
 func tick(delta: float, clock: SnapshotClock) -> void:
 	if _count > 0 and not leaving:
-		var p: Vector2 = _sample(clock.local_play() if is_self else clock.play)
+		var own: bool = motion != null and motion.usable()
+		var p: Vector2 = Vector2(motion.x, motion.y) * Protocol.WORLD_SCALE if own else _sample(clock.play)
 		var moved := Vector2(p.x - position.x, p.y - position.z)
 		position = Vector3(p.x, 0.0, p.y)
 		var v: float = moved.length() / maxf(delta, 0.0001)
+		if own and not motion.walking:
+			v = 0.0  # a correction is no step
 		speed = lerpf(speed, minf(v, 6.0), clampf(delta * 14.0, 0.0, 1.0))
 		if v > 0.25 and moved.length_squared() > 0.0000001:
 			_facing = atan2(moved.x, moved.y)

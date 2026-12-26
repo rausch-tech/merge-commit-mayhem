@@ -16,6 +16,11 @@ var _blocked: bool = false
 func attach(ws: WSClient) -> void:
 	_ws = ws
 
+# What the server was told last, 0 before that. The own figure follows this and
+# not the keys, so both sides always walk by the same input.
+func sent_bits() -> int:
+	return maxi(_sent, 0)
+
 func set_enabled(value: bool) -> void:
 	_enabled = value
 	resend()

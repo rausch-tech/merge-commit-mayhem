@@ -140,6 +140,8 @@ class GameRoom:
         self.lobby_sent_at: float = float("-inf")
         self.lobby_dirty: bool = False
         self.last_action_at: float = time.monotonic()
+        # Never reset, so clients can place every snapshot on one timeline.
+        self.tick_count = 0
 
         # Meeting state.
         self.meeting_remaining_seconds: float = 0.0
@@ -612,6 +614,7 @@ class GameRoom:
         player.input_state = input_state
 
     def tick(self, dt: float) -> None:
+        self.tick_count += 1
         if self.phase is Phase.MEETING:
             self.meeting_remaining_seconds = max(0.0, self.meeting_remaining_seconds - dt)
             self._bots.tick(dt)  # chat and votes
@@ -849,6 +852,7 @@ class GameRoom:
             "abilityUsed": ability_used,
             "visionRadius": self.perception.vision_radius_for(player_id),
             "inLava": p is not None and self.meltdown.is_in_lava(p),
+            "moveSpeed": round(self._movement_ctl.move_speed_for(player_id), 2),
             "chaosMates": self.chaos_mates_of(player_id),
         }
 
@@ -1116,6 +1120,7 @@ class GameRoom:
         loop builds it once and reuses it for every viewer."""
         busy = {pid for pid in self.players if self.social.is_busy(pid)}
         return {
+            "tick": self.tick_count,
             "phase": self.phase.value,
             "remainingSeconds": int(self.remaining_seconds),
             "releaseProgress": int(self.release_progress),

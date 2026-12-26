@@ -506,7 +506,7 @@ nur `BotManager.tick` setzt sein `input_state` statt eines WS-Clients.
 
 `rejoinToken` steht in keiner anderen Nachricht und geht nur an diesen Client. Er legt ihn neben der `playerId` ab, zeigt ihn nie an und schickt ihn nur mit `rejoin` zurück.
 
-`map` ist die volle Spielkarte als JSON - Räume, Wand-Linien, Türen, Spawn-Punkte, Task-Anker, Sabotage-Panel-Positionen, Vents, War-Room-ID. Client cachet sie für die Dauer der Session.
+`map` ist die volle Spielkarte als JSON - Räume, Wand-Linien, Türen, Spawn-Punkte, Task-Anker, Sabotage-Panel-Positionen, Vents, War-Room-ID. Client cachet sie für die Dauer der Session. Dazu kommt `collision`: alle Rechtecke `[x1, y1, x2, y2]`, an denen der Server Figuren aufhält. Der 3D-Client bewegt die eigene Figur damit sofort selbst (`godot-3d/scripts/fx/own_motion.gd`) und gleicht sie mit den Positionen aus `game_state` ab. Entscheidend bleibt der Server.
 
 ### `lobby_state` (broadcast)
 
@@ -580,6 +580,7 @@ Wird gesendet bei jeder Änderung: Join, Disconnect, `rejoin`, `select_map`, Rol
     "abilityUsed": false,
     "visionRadius": 700.0, // px, 0 = unbegrenzt (Geister, Meeting)
     "inLava": false,
+    "moveSpeed": 300.0, // px/s, mit dem der Server dich gerade bewegt, 0 = festgehalten
     "chaosMates": [], // Spieler-IDs der anderen Chaos-Agenten
   },
 }
@@ -606,6 +607,7 @@ Sicht heißt: innerhalb von `private_state.visionRadius` und keine Wand dazwisch
 {
   "type": "game_state",
   "payload": {
+    "tick": 1873, // laufende Nummer, 50 ms pro Tick. Zwei Frames können dieselbe tragen
     "phase": "playing", // oder "meeting", "verdict", "ended"
     "remainingSeconds": 542,
     "releaseProgress": 38,

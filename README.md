@@ -16,7 +16,7 @@ Ein Among-Us-artiges Social-Deduction-Game für Tech-Teams. Statt Raumstation: e
 
 ## Jetzt spielen
 
-Am schnellsten lokal, siehe Schnellstart. Die öffentliche Adresse ist **https://prod-is-lava.dev**. Sie zieht gerade auf einen neuen Host um; bis das abgeschlossen ist, ist Version 2 dort nicht erreichbar.
+Am schnellsten lokal, siehe Schnellstart. Die öffentliche Adresse ist **https://prod-is-lava.dev**. Dort läuft Version 2.
 
 - **3D-Client (Hauptclient):** `/godot/`, gebaut mit Godot, läuft im Browser.
 - **Leichte 2D-Version:** `/play`, sofort geladen, auch auf dem Handy.

@@ -423,6 +423,8 @@ class GameStateMsg(BaseModel):
     """
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+    # Server ticks of 50 ms. Two frames may carry the same one.
+    tick: int = 0
     phase: str
     remaining_seconds: int
     release_progress: int = 0
@@ -476,6 +478,8 @@ class PrivateStateMsg(BaseModel):
     # Line-of-sight radius in px, 0 = unlimited (ghosts, meetings).
     vision_radius: float = 0.0
     in_lava: bool = False
+    # px/s the server moves this player with right now, 0 = held in place.
+    move_speed: float = 0.0
     # Ids of the other chaos agents, always empty for the release team.
     chaos_mates: list[str] = Field(default_factory=list)
 

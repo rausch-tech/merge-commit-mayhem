@@ -1,8 +1,6 @@
 # Deploy
 
-Zieladresse: `https://prod-is-lava.dev`. **Der Umzug dorthin ist noch nicht abgeschlossen (Stand Dezember 2026):**
-Push nach ghcr.io und Deploy über Coolify sind noch nie gelaufen, die Schritte unter "Coolify einrichten" stehen
-aus. Bis dahin ist Version 2 öffentlich nicht erreichbar.
+Zieladresse: `https://prod-is-lava.dev`, seit dem 26. Dezember 2026 mit Version 2 über Coolify.
 
 Ein Docker-Image enthält alles: FastAPI-Server, 2D-Browser-Client, Assets, Maps und den Godot-Web-Export
 (Hauptclient unter `/godot/`). GitHub Actions baut und testet das Image und legt es in der GitHub Container

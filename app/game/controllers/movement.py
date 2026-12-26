@@ -65,13 +65,12 @@ class MovementController:
             if not (dx or dy):
                 continue
             room.social.clear_busy(player.id)
-            # Ghosts ignore the slow-down sabotages and pass through walls.
-            speed = self.current_speed_for(player.id) if player.is_alive else NORMAL_SPEED
+            speed = self.move_speed_for(player.id)
             length = (dx * dx + dy * dy) ** 0.5
             step_x = (dx / length) * speed * dt
             step_y = (dy / length) * speed * dt
 
-            if player.is_alive:
+            if player.is_alive:  # ghosts pass through walls
                 # Move along x first, then resolve walls.
                 new_x = player.x + step_x
                 if step_x != 0:
@@ -150,6 +149,16 @@ class MovementController:
         if player is not None and room.meltdown.is_in_lava(player):
             speed *= LAVA_SPEED_FACTOR
         return speed
+
+    def move_speed_for(self, player_id: str) -> float:
+        """What tick_movement uses, 0 while the player cannot walk at all. Sent
+        to the owner, whose client moves the own figure ahead of the server."""
+        room = self._room
+        player = room.players.get(player_id)
+        if player is None or room.phase is not Phase.PLAYING or player_id in room.active_mini_games:
+            return 0.0
+        # Ghosts ignore the slow-down sabotages.
+        return self.current_speed_for(player_id) if player.is_alive else NORMAL_SPEED
 
     # --- vents (chaos-only teleport) -----------------------------------------
 

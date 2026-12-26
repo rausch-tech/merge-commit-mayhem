@@ -34,6 +34,9 @@ func _run() -> void:
 	_mates_are_no_targets()
 	_stutter_is_no_vent()
 	_a_walk_after_a_stall_stays_silent()
+	_walking_is_smooth_on_a_bad_line()
+	_walls_and_vents_hold_the_own_figure()
+	_others_glide_through_jitter()
 	_taps_do_not_cancel()
 	_caps_clear_the_plate()
 	await _hud_follows_the_host()
@@ -144,6 +147,95 @@ func _stutter_is_no_vent() -> void:
 	_check(not VentCheck.is_vent_jump(vents, a, b, 30.0), "after 30 s anybody could have walked")
 	var lonely: Array = [{"id": "a", "x": 0, "y": 0, "connectedTo": []}, {"id": "b", "x": 900, "y": 0, "connectedTo": []}]
 	_check(not VentCheck.is_vent_jump(lonely, Vector2.ZERO, Vector2(900, 0), 0.05), "vents without a connection")
+
+
+func _motion(walls: Array) -> OwnMotion:
+	var m := OwnMotion.new()
+	m.setup({"collision": walls, "size": {"width": 6000, "height": 4000}})
+	m.speed = 300.0
+	m.on_server(500, 500)
+	return m
+
+
+# 60 ms each way, every tenth snapshot 120 ms late, frames of uneven length.
+func _walking_is_smooth_on_a_bad_line() -> void:
+	var m: OwnMotion = _motion([[0, 0, 10, 10]])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var server := Vector2(500, 500)
+	var told: Array = []      # [arrival at the server, bits]
+	var mail: Array = []      # [arrival at the client, position]
+	var bits: int = 0
+	var t: float = 0.0
+	var tick: float = 0.0
+	var last_mail: float = 0.0
+	var worst: float = 0.0
+	while t < 12.0:
+		var dt: float = rng.randf_range(0.014, 0.03)
+		t += dt
+		var want: int = 0 if t > 10.0 else [8, 8, 10, 2, 4, 5][int(t / 1.7) % 6]
+		if want != m.bits:
+			told.append([t + 0.06, want])
+			m.bits = want
+		while tick < t:
+			tick += 0.05
+			while not told.is_empty() and told[0][0] <= tick:
+				bits = told.pop_front()[1]
+			var dir := Vector2(int(bits & 8 != 0) - int(bits & 4 != 0), int(bits & 2 != 0) - int(bits & 1 != 0))
+			server += dir.normalized() * 15.0
+			last_mail = maxf(last_mail, tick + (0.18 if rng.randf() < 0.1 else 0.06))
+			mail.append([last_mail, server])
+		while not mail.is_empty() and mail[0][0] <= t:
+			var p: Vector2 = mail.pop_front()[1]
+			m.on_server(p.x, p.y)
+		var before := Vector2(m.x, m.y)
+		m.advance(dt)
+		if m.walking:
+			worst = maxf(worst, absf(before.distance_to(Vector2(m.x, m.y)) / dt - 300.0))
+	_check(worst < 60.0, "the pace stays even, worst %.0f px/s off" % worst)
+	_check(server.distance_to(Vector2(m.x, m.y)) < 8.0, "both end at the same spot, %.1f px apart" % server.distance_to(Vector2(m.x, m.y)))
+
+
+func _walls_and_vents_hold_the_own_figure() -> void:
+	var m: OwnMotion = _motion([[600, 0, 616, 4000]])
+	m.bits = 8 | 2
+	for i in 30:
+		m.on_server(m.x, m.y)
+		m.advance(0.02)
+	_check(is_equal_approx(m.x, 580.0) and m.y > 550.0, "slides along the wall, at %.1f, %.1f" % [m.x, m.y])
+	m.on_server(3000, 900)
+	_check(m.x == 3000.0 and m.y == 900.0, "a vent moves the figure at once")
+	m.speed = 0.0
+	m.advance(0.05)
+	_check(m.x == 3000.0 and not m.walking, "held in place while the server says so")
+	m.speed = 300.0
+	for i in 100:
+		m.advance(0.02)
+	_check(m.x < 3400.0, "a dead connection stops the figure, at %.0f" % m.x)
+
+
+# Lost, bundled and doubled snapshots: playback never stands still.
+func _others_glide_through_jitter() -> void:
+	var c := SnapshotClock.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var due: Array = []
+	var slowest: float = INF
+	var ahead: float = -INF
+	for n in range(1, 400):
+		due.append([maxf(n * 0.05 + (0.1 if rng.randf() < 0.1 else rng.randf() * 0.01), due[-1][0] if n > 1 else 0.0), n])
+	var t: float = 0.0
+	while t < 19.0:
+		t += 0.02
+		while due[0][0] <= t:
+			c.on_snapshot(due.pop_front()[1])
+		var before: float = c.play
+		c.advance(0.02)
+		if t > 6.0:
+			slowest = minf(slowest, (c.play - before) / 0.02)
+			ahead = maxf(ahead, c.play - c.head)
+	_check(slowest > 0.75, "playback never stalls, slowest %.2f" % slowest)
+	_check(ahead <= 0.0, "there is always a newer snapshot, %.3f s ahead" % ahead)
 
 
 # The figure still snaps, and the signal carries what VentCheck needs.

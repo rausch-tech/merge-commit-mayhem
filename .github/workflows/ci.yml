@@ -275,7 +275,7 @@ jobs:
           fi
           # The logs of this repo are public: curl's error text and the
           # response body could name the internal host, so print neither.
-          status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 \
+          status=$(curl -s -X POST -o /dev/null -w '%{http_code}' --max-time 60 \
             -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK_URL") || rc=$?
           if [[ "${rc:-0}" -ne 0 || "$status" != 2* ]]; then
             echo "::error::Coolify deploy call failed (curl exit ${rc:-0}, HTTP $status)."

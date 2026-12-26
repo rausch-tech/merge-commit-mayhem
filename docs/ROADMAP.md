@@ -8,14 +8,14 @@ Dieses Dokument ist der **eine** Plan. Es ist die Wahrheit über den Stand und d
 
 ## Stand (Dezember 2026)
 
-|              |                                                                                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Repo**     | https://github.com/rausch-tech/merge-commit-mayhem (public seit 2026-05-15)                                                                 |
-| **Version**  | 2 ("Prod ist Lava"), auf dem Branch `feat/prod-is-lava-2`, noch nicht veröffentlicht                                                        |
-| **Adresse**  | https://prod-is-lava.dev, 3D-Client unter `/godot/`, 2D-Client unter `/play`. **Nicht erreichbar mit Version 2, bis der Umzug fertig ist.** |
-| **Tests**    | rund 1000 Backend- und 180 Frontend-Tests grün, rund 95 % Coverage auf `app/game/`                                                          |
-| **Stack**    | Python 3.12 + FastAPI + WebSockets, Godot 4.6 (WebGL 2), Vanilla JS + Canvas, Three.js nur im Editor                                        |
-| **CI-Gates** | pytest + Coverage 88 %, ruff, mypy, prettier 3.3.3, vitest, godot-check, Web-Export, Docker-Image mit Smoke-Test                            |
+|              |                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **Repo**     | https://github.com/rausch-tech/merge-commit-mayhem (public seit 2026-05-15)                                      |
+| **Version**  | 2 ("Prod ist Lava"), auf dem Branch `feat/prod-is-lava-2`, noch nicht veröffentlicht                             |
+| **Adresse**  | https://prod-is-lava.dev, 3D-Client unter `/godot/`, 2D-Client unter `/play`. Live seit dem 26.12.2026.          |
+| **Tests**    | rund 1000 Backend- und 180 Frontend-Tests grün, rund 95 % Coverage auf `app/game/`                               |
+| **Stack**    | Python 3.12 + FastAPI + WebSockets, Godot 4.6 (WebGL 2), Vanilla JS + Canvas, Three.js nur im Editor             |
+| **CI-Gates** | pytest + Coverage 88 %, ruff, mypy, prettier 3.3.3, vitest, godot-check, Web-Export, Docker-Image mit Smoke-Test |
 
 **Was spielbar ist:** 4 bis 12 Spieler, Menschen und Bots gemischt, vier Maps, 5 + 3 Rollen, 8 Aufgaben mit Minispiel, 9 Sabotagen samt Kernschmelze, Sicht mit Wänden, Take-Down, Schächte, Meetings mit Chat, Geister, Endscreen mit Auszeichnungen. Eine Solo-Runde gegen Bots startet mit einem Klick.
 
@@ -49,7 +49,7 @@ Tier 0 bis 4 und Version 2 sind gebaut. Tier 5 bis 7 sind die offenen Phasen.
 | **Bots**    | beide Teams, eigenes Gedächtnis, Gespräche im Meeting, möbelbewusstes Laufen. Simuliert mit 6 Bots: im Schnitt 5,3 bis 6,6 Minuten, Chaos gewinnt 26 bis 57 % je nach Map |
 | **Godot**   | neue Welt und neue Oberfläche, Musik und Sounds, Touch, kleinerer Export ohne Threads                                                                                     |
 | **2D, Web** | neu gezeichneter 2D-Client, Startseite und Regelseite, Einladungslink                                                                                                     |
-| **Betrieb** | ein Container, CI baut, testet und veröffentlicht das Image, Coolify zieht es. In Betrieb genommen ist das noch nicht                                                     |
+| **Betrieb** | ein Container, CI baut, testet und veröffentlicht das Image, Coolify zieht es. In Betrieb seit dem 26.12.2026                                                             |
 
 Design und Vertrag: [`superpowers/specs/2026-12-26-prod-is-lava-2-design.md`](superpowers/specs/2026-12-26-prod-is-lava-2-design.md).
 
@@ -135,7 +135,7 @@ Diese Tier ist absichtlich vage - was hier passiert hängt davon ab wie das Game
 
 **Direkt als nächstes, in dieser Reihenfolge:**
 
-1. **Umzug abschließen:** Coolify einrichten, DNS umstellen, Secrets setzen, Smoke-Test gegen die öffentliche Adresse. Schritte in [`DEPLOY.md`](DEPLOY.md).
+1. **Automatischen Deploy einschalten:** Secret `COOLIFY_TOKEN` setzen (Token nur mit Deploy-Recht), Webhook-Adresse steht schon. Schritte in [`DEPLOY.md`](DEPLOY.md).
 2. **Runde mit echten Menschen** im Godot-Client: Balance, Verständlichkeit, Fehler. Bisher kennt Version 2 nur Tests, Simulationen und Bots.
 3. **Auf echter Hardware messen:** Bildrate am Laptop und auf dem Handy, Safari, Ton. Außerdem, wie viele Räume ein Server trägt.
 4. **Nachziehen, was dabei auffällt.** Erst danach neue Inhalte.
