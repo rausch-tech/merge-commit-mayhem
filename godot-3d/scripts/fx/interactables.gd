@@ -14,7 +14,6 @@ var assigned: Dictionary = {}        # task id -> true
 var is_chaos: bool = false
 var nearest_task: String = ""
 var nearest_vent: String = ""
-var nearest_panel: String = ""
 var hide_tasks: bool = false         # comms down
 
 var _tasks: Dictionary = {}          # task id -> Dictionary of nodes

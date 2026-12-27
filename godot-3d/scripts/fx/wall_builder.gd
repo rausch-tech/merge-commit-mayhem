@@ -5,7 +5,6 @@ extends RefCounted
 # reports free wall spans facing the camera for the room dresser.
 
 const FULL: float = 1.5
-const LOW: float = 0.34
 const THICK: float = 0.16
 const BAY: float = 2.0
 const S: float = Protocol.WORLD_SCALE

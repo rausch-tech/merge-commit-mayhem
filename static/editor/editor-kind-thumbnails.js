@@ -18,7 +18,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const SIZE = 96;
-const GODOT_RES_PREFIX = "res://";
+const GODOT_RES_PREFIX = "res://assets/";
 const BROWSER_ASSET_PREFIX = "/assets/3d/";
 
 let _renderer = null;

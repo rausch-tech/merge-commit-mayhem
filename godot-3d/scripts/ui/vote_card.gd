@@ -9,12 +9,10 @@ var _votes: int = 0
 var _note: Label
 var _pips: Control
 var _portrait: Portrait
-var _own: bool
 var _fresh: bool = true
 
 
 func _init(player: Dictionary, own: bool, side: float = 82.0, mate: bool = false) -> void:
-	_own = own
 	votable = bool(player.get("isAlive", true)) and not own
 	custom_minimum_size = Vector2(side + 50.0, side + 82.0)
 	tooltip_text = str(player.get("name", ""))

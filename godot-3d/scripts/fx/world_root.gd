@@ -58,18 +58,6 @@ func build(map: Dictionary, kinds: Dictionary) -> void:
 		add_child(mist)
 	print("[world] built in %d ms" % (Time.get_ticks_msec() - t0))
 
-func theme_at(p: Vector2) -> RoomTheme:
-	for t in themes:
-		if t.rect.has_point(p):
-			return t
-	return null
-
-func theme_by_id(id: String) -> RoomTheme:
-	for t in themes:
-		if t.id == id:
-			return t
-	return null
-
 func _build_floors() -> void:
 	var floors := Node3D.new()
 	floors.name = "Floors"

@@ -48,9 +48,6 @@ MAX_PLAYERS = 12
 MIN_PLAYERS_TO_START = 4
 """Below this count ``start()`` raises NOT_ENOUGH_PLAYERS unless demo=True."""
 
-PLAYER_RADIUS = 12
-"""Hitbox radius (px) used for movement and interaction tests."""
-
 ROUND_SECONDS = 900.0
 """Default time-budget per round (15 minutes). Once expired the chaos
 team wins by exhaustion."""
@@ -715,7 +712,7 @@ class GameRoom:
         # endscreen has something to show beyond just the winner.
         try:
             self.final_summary = self._build_final_summary()
-        except Exception:  # noqa: BLE001 - endscreen flavor must never crash a round
+        except Exception:  # endscreen flavor must never crash a round
             self.final_summary = None
         # Tier 3.7.6: per-round metrics line. No-op unless MCM_METRICS_DIR is
         # set in the environment (production deploy ships with it; tests
@@ -724,7 +721,7 @@ class GameRoom:
             from app.game.metrics_export import export_round
 
             export_round(self)
-        except Exception:  # noqa: BLE001
+        except Exception:
             pass
 
     # --- speed helpers -----------------------------------------------------
@@ -754,9 +751,6 @@ class GameRoom:
     # Real implementation lives in ``MiniGameController``; these thin shims
     # preserve the WS-facing API and the internal call sites. Tests still
     # call ``room.apply_mini_game_input`` etc. directly.
-
-    def _start_mini_game(self, player_id: str, task_id: str, mini_game_id: str) -> None:
-        self._mini_games.start(player_id, task_id, mini_game_id)
 
     def apply_mini_game_input(self, player_id: str, action: str, params: dict) -> None:
         self._mini_games.apply_input(player_id, action, params)
@@ -798,9 +792,6 @@ class GameRoom:
     def repair_sabotage(self, player_id: str, sabotage_id: str) -> None:
         self._sabotages_ctl.repair(player_id, sabotage_id)
 
-    def _tick_sabotages(self, dt: float) -> None:
-        self._sabotages_ctl.tick(dt)
-
     def sabotage_blocker(self, player_id: str, sabotage_id: str) -> GameRoomError | None:
         """Why this player cannot trigger this sabotage right now, or None."""
         return self._sabotages_ctl.blocker(player_id, sabotage_id)
@@ -829,14 +820,11 @@ class GameRoom:
 
     # --- take-down + body-report ------------------------------------------
 
-    def _tick_takedown_cooldowns(self, dt: float) -> None:
-        self._movement_ctl.tick_takedown_cooldowns(dt)
-
     def apply_takedown(self, killer_id: str, target_id: str) -> Body:
         return self._meeting_ctl.apply_takedown(killer_id, target_id)
 
-    def apply_report_body(self, reporter_id: str, body_id: str, rng=None) -> None:
-        self._meeting_ctl.apply_report_body(reporter_id, body_id, rng=rng)
+    def apply_report_body(self, reporter_id: str, body_id: str) -> None:
+        self._meeting_ctl.apply_report_body(reporter_id, body_id)
 
     def private_state_for(self, player_id: str) -> dict:
         """Per-viewer private state (Tier 3.5 expanded). Includes own coffee
@@ -868,9 +856,6 @@ class GameRoom:
 
     # --- meeting + voting -------------------------------------------------
 
-    def _map_has_typed_anchors(self) -> bool:
-        return self._sabotages_ctl.has_typed_anchors()
-
     def _object_type_for_task(self, task_id: str) -> str | None:
         return self._sabotages_ctl.object_type_for_task(task_id)
 
@@ -883,11 +868,7 @@ class GameRoom:
 
     # --- abilities (Tier 3.5) -----------------------------------------------
 
-    def apply_use_ability(
-        self,
-        player_id: str,
-        rng: random.Random | None = None,
-    ) -> dict:
+    def apply_use_ability(self, player_id: str) -> dict:
         """Trigger the active player's role ability. One use per round.
 
         Returns a dict with action results so the WS layer can echo a friendly
@@ -1026,7 +1007,7 @@ class GameRoom:
         # Postmortem text last - uses the rest of the dict.
         try:
             summary["postmortem"] = generate_postmortem(summary)
-        except Exception:  # noqa: BLE001
+        except Exception:
             summary["postmortem"] = ""
         return summary
 

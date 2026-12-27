@@ -3,9 +3,6 @@ extends RefCounted
 
 # Mirror der wichtigsten Werte aus app/protocol.py und docs/PROTOCOL.md.
 
-const TICK_HZ: int = 20
-const TICK_INTERVAL_MS: int = 50
-const PLAYER_COLLISION_RADIUS: float = 20.0
 const TASK_INTERACTION_RADIUS: float = 60.0
 const TAKEDOWN_RADIUS: float = 64.0
 const REPORT_RADIUS: float = 60.0
@@ -25,8 +22,6 @@ const EMOTES: PackedStringArray = ["thumbs_up", "thumbs_down", "sus", "coffee", 
 # Server world is 4800x3200 server-pixels. Godot world units scale down for nicer
 # camera handling and physics. 1 server-pixel = WORLD_SCALE Godot-units.
 const WORLD_SCALE: float = 0.01
-const SERVER_MAP_DEFAULT_WIDTH: float = 4800.0
-const SERVER_MAP_DEFAULT_HEIGHT: float = 3200.0
 
 # Outgoing message types
 const TYPE_JOIN_ROOM: String = "join_room"

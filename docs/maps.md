@@ -75,7 +75,7 @@ A door is a gap on the shared edge between two rooms.
   "betweenRoomA": "open_space",
   "betweenRoomB": "meeting_room",
   "position": 800, // coordinate along the shared edge (y for vertical, x for horizontal)
-  "width": 240, // optional, default 240
+  "width": 240, // optional, default 120
   "doorKind": "office_door", // optional, default "office_door". Godot uses this as a sprite/scene key.
 }
 ```
@@ -93,20 +93,8 @@ along the perpendicular axis of the shared edge:
 door scene (`office_door`, `glass_panel`, `vault`, `none`). The browser
 client ignores it.
 
-### Pre-Slice-3 schema (deprecated)
-
-Maps written before 2026-04-27 used `wallLines: [{axis, position, doors}]`
-to define walls explicitly. That field is gone - use the one-shot
-migration script:
-
-```bash
-uv run python scripts/migrate_walls_to_doors.py
-```
-
-The script reads each `maps/*.json` file in place, drops `wallLines`,
-and emits the equivalent top-level `doors` list. Output is committed.
-Maps that still contain `wallLines` after migration will fail Pydantic
-validation at server startup with a clear `extra_forbidden` error.
+The old `wallLines` field is gone; maps that still contain it are rejected at
+load time with an `extra_forbidden` error.
 
 ## Spawn points + task anchors + war room
 
@@ -157,13 +145,12 @@ map can use either system or mix them during migration.
 
 **Why MapObjects exist.** Two reasons.
 
-1. _Physical realism._ The mockup (`images/ingame.png`) shows offices
-   crammed with desks, server racks, kitchen counters - props that
+1. _Physical realism._ Offices are crammed with desks, server racks, kitchen counters - props that
    visually fill space and physically block the player. The wall-line
    abstraction can't represent free-standing furniture; MapObjects can.
-2. _Client-agnostic asset wiring._ The browser renders each MapObject as
-   a coloured rectangle with a `kind` label (placeholder; see
-   `static/render.js:MAP_OBJECT_STYLE`). The Godot client maps the same
+2. _Client-agnostic asset wiring._ The browser draws each kind in
+   `static/furniture.js`; a kind without a drawing gets a coloured block
+   with its label. The Godot client maps the same
    `kind` to a real `.gltf` PackedScene from the KayKit Bits Bundle -
    one server payload, two visual treatments, no asset paths on the wire.
 
@@ -175,7 +162,7 @@ Registry zur Laufzeit:
 
 - **Backend-Validator** (`app/game/game_map.py`): Pydantic `@field_validator`
   auf `MapObject.kind` rejected unbekannte Kinds beim Map-Load.
-- **Browser-Frontend** (`static/kinds.js` + `static/render.js` via
+- **Browser-Frontend** (`static/kinds.js` + `static/furniture.js` via
   `kindBrowser2d()`) - fetcht `/api/kinds` beim Boot.
 - **Editor-Palette** (`static/editor/editor-kinds.js`): gleicher Fetch.
 - **3D-Editor-Vorschau** (`static/editor/editor-preview-3d.js`): gleicher Fetch.
@@ -216,8 +203,8 @@ JSON-Registry:
 
 Unknown kinds **fail loud** - the Pydantic validator rejects them at
 map-load time with a clear error pointing to `maps/kinds.json`. So the
-palette below is exhaustive: every kind that's in a `maps/*.json` is
-listed here.
+table above is exhaustive: every kind that's in a `maps/*.json` is
+listed there.
 
 ## Server behaviour
 

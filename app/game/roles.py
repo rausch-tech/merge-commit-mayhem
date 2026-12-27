@@ -29,14 +29,6 @@ TASK_CATEGORY_LEGACY: Final[str] = "legacy"
 TASK_CATEGORY_SCOPE: Final[str] = "scope"
 TASK_CATEGORY_SUPPORT: Final[str] = "support"
 
-ALL_CATEGORIES: Final[tuple[str, ...]] = (
-    TASK_CATEGORY_CODE,
-    TASK_CATEGORY_INFRA,
-    TASK_CATEGORY_LEGACY,
-    TASK_CATEGORY_SCOPE,
-    TASK_CATEGORY_SUPPORT,
-)
-
 
 @dataclass(frozen=True)
 class RoleDefinition:
@@ -357,11 +349,6 @@ def assign(
         out[pid] = info_for(free.pop() if free else "developer")
 
     return out
-
-
-def description_for(role: str) -> str:
-    """Public helper so other modules don't reach into a private dict."""
-    return role_by_id(role).description
 
 
 # --- gameplay multipliers --------------------------------------------------

@@ -82,7 +82,6 @@ class BotState:
     noticed_body_at: float | None = None
     repair_choice: dict[str, float] = field(default_factory=dict)
     """Sabotage id -> when to act on it. Infinity: somebody else will do it."""
-    alarm: bool = False  # saw something that needs a meeting right now
     fled_at: float = -100.0
     hotfix_joined_at: float | None = None
     emote_ready_at: float = 0.0

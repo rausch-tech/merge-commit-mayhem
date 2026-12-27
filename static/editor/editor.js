@@ -609,7 +609,7 @@ function drawGrid() {
 }
 
 // Slice-3: walls auto-derived from room edges (no more wallLines).
-// Mirrors render.js:computeWallsClient - keep in sync with the server's
+// Mirrors map-geometry.js:computeWalls - keep in sync with the server's
 // app/game/game_map.compute_walls.
 
 function _intervalSubtract(start, end, cutouts) {

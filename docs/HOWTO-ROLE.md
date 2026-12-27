@@ -22,13 +22,13 @@ DATA_WIZARD = RoleDefinition(
     short_blurb="Daten-Spezialist • Logs & Metriken",
     strength_categories=(TASK_CATEGORY_INFRA, TASK_CATEGORY_LEGACY),
     weak_categories=(TASK_CATEGORY_SCOPE,),
-    coffee_decay_modifier=0.7,        # sip slowly; data takes patience
+    coffee_decay_modifier=0.7,  # sip slowly; data takes patience
     coffee_full_speed_bonus=0.15,
     coffee_low_speed_penalty=0.10,
-    ability_id="trace_query",          # neu, siehe Schritt 3
+    ability_id="trace_query",  # neu, siehe Schritt 3
     ability_label="Trace Query",
     ability_hint="Markiert die letzten 5 Sabotage-relevanten Events sichtbar.",
-    singleton=True,                    # max 1× pro Runde
+    singleton=True,  # max 1× pro Runde
 )
 ```
 
@@ -40,18 +40,19 @@ Pflichtfelder: `id`, `title`, `team` (`release_team` oder `chaos_agents`), `desc
 
 **Singleton:** True ⇒ Server gibt diese Rolle max. 1× pro Runde, auch wenn mehrere Spieler sie als Wunschrolle markieren.
 
-## 2. Rolle in `assign()` einbauen
+## 2. Rolle in `ROLE_DEFINITIONS` eintragen
 
-Untenstehende Liste in `roles.py` ergänzen:
+Die Liste in `roles.py` ergänzen:
 
 ```python
-RELEASE_ROLES: tuple[RoleDefinition, ...] = (
-    DEVELOPER, DEVOPS_ENGINEER, QA_LEAD, SCRUM_MASTER, CAFFEINE_COLLECTOR,
+ROLE_DEFINITIONS: Final[tuple[RoleDefinition, ...]] = (
+    DEVELOPER,
+    # ... bestehende ...
     DATA_WIZARD,  # neu
 )
 ```
 
-Bei Chaos-Rollen analog `CHAOS_ROLES = (...)` ergänzen - aber: **Chaos-Wunschrolle wird ignoriert**, das ist Geheimhaltungs-Design. Die Lobby-Wunschrolle wird nur für Release berücksichtigt.
+`RELEASE_ROLES` und `CHAOS_ROLES` ergeben sich daraus über `team`, dort trägst du nichts ein. **Eine Chaos-Wunschrolle wird ignoriert**, das ist Geheimhaltungs-Design. Die Lobby-Wunschrolle wird nur für Release berücksichtigt.
 
 `assign()` selbst musst du nicht ändern - der Algorithmus ist generisch, er pickt aus `RELEASE_ROLES` / `CHAOS_ROLES` mit Singleton-Cap und Wunsch-Best-Effort.
 
@@ -108,7 +109,7 @@ def test_trace_query_ability_emits_event():
     assert len(room.events) > before_events
 ```
 
-**Common gotcha:** Wenn die Rolle in der Test-Suite nicht auftaucht, hast du wahrscheinlich `RELEASE_ROLES` nicht ergänzt - `assign()` zieht nur aus dieser Liste.
+**Common gotcha:** Wenn die Rolle in der Test-Suite nicht auftaucht, hast du sie wahrscheinlich nicht in `ROLE_DEFINITIONS` eingetragen - `assign()` zieht nur Rollen aus dieser Liste.
 
 ## 6. Map-Compatibility
 
@@ -120,7 +121,7 @@ Falls du eine **neue Task-Kategorie** für die Rolle einführen willst (z.B. `da
 
 ## Beispiel-Diff
 
-- `app/game/roles.py`: +30 LoC (RoleDefinition + RELEASE_ROLES-Eintrag)
+- `app/game/roles.py`: +30 LoC (RoleDefinition + ROLE_DEFINITIONS-Eintrag)
 - `app/game/game_room.py:apply_use_ability`: +6 LoC (falls Ability)
 - `tests/test_roles.py`: +40 LoC (3–5 Tests)
 

@@ -9,8 +9,7 @@ Godot-4-Erfahrung, Vorwissen über das Spiel brauchst du keins.
 - **Stand:** Dezember 2026, Version 2 ("Prod ist Lava"). Frühere Fassungen dieses Dokuments
   beschrieben den Spike vom April 2026; Lücken und Slice-Pläne daraus sind erledigt und stehen nur
   noch in der git-History.
-- **Öffentliche Adresse:** `https://prod-is-lava.dev`. Version 2 ist dort erst erreichbar, wenn der
-  Umzug auf Coolify abgeschlossen ist (siehe [`DEPLOY.md`](DEPLOY.md)).
+- **Öffentliche Adresse:** `https://prod-is-lava.dev` (Betrieb: [`DEPLOY.md`](DEPLOY.md)).
 
 Was diese Datei nicht wiederholt:
 
@@ -28,7 +27,9 @@ Was diese Datei nicht wiederholt:
 > **Python entscheidet. Der Client zeigt nur an.**
 
 - Der Server rechnet 20-mal pro Sekunde und ist für allen State autoritativ.
-- Der Client sendet Eingaben und zeigt Snapshots. Keine Bewegungsvorhersage, keine Spiellogik.
+- Der Client sendet Eingaben und zeigt Snapshots, ohne eigene Spiellogik. Nur die eigene Figur bewegt er
+  sofort: `fx/own_motion.gd` wiederholt dafür die Bewegungsregeln des Servers und gleicht mit
+  `private_state.me` ab. Entscheidend bleibt der Server.
 - `Proximity` rechnet zwar aus, welche Aktion gerade möglich ist, aber nur für Tasten-Hinweise und
   Buttons. Der Server prüft jede Aktion noch einmal.
 - Geheimes kommt nur in `private_role` und `private_state`. `players` und `bodies` enthalten nur, was
@@ -45,7 +46,8 @@ godot-3d/
 │                          globale Shader-Parameter g_focus, g_vis, g_mood, g_cut
 ├── export_presets.cfg     Web-Preset, ohne Thread-Support
 ├── web/shell.html         HTML-Hülle mit Ladebalken und WebGL-2-Hinweis
-├── maps/                  Kopien von ../maps als Offline-Fallback und für die Demo-Szenen
+├── maps/                  Kopien von ../maps für Demo-Szenen und Client-Test, nur kinds.json
+│                          ist auch Offline-Fallback
 ├── shaders/               Boden, Wände, Lava, Sichtmaske, Effekte
 ├── assets/                KayKit- und Kenney-Modelle, Audio, Fonts, UI-Icons
 ├── scenes/
@@ -54,12 +56,13 @@ godot-3d/
 │   ├── hud.tscn · pause_menu.tscn · character.tscn
 │   ├── demo_world.tscn · demo_world_followcam.tscn    Welt ohne Backend
 │   └── ui_demo.tscn       alle Bildschirme mit Mock-Daten
+├── tests/                 client_rules_test.gd, läuft in CI
 └── scripts/
     ├── main.gd            Verbindung bis zum Rundenstart, Startbildschirm, Lobby
     ├── world.gd           verdrahtet Server-Nachrichten, HUD und Tasten
     ├── ws_client.gd       WebSocket-Wrapper
     ├── protocol.gd        Nachrichtentypen, Radien, server_to_world()
-    ├── kinds_loader.gd    holt /api/kinds und /api/maps/<id>
+    ├── kinds_loader.gd    holt /api/kinds
     ├── input_sender.gd    WASD und Pfeile, höchstens 20 Hz
     ├── map_builder.gd     baut die Welt aus dem Map-JSON (delegiert an fx/)
     ├── character.gd       eine sichtbare Figur
@@ -78,19 +81,20 @@ godot-3d/
 
 | Bereich         | Dateien                                                                                                             | Aufgabe                                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Statische Welt  | `world_root`, `slab`, `wall_geometry`, `wall_builder`, `prop_factory`                                               | einmal pro Map: Platte über der Lava, Wände, Möbel                                          |
+| Statische Welt  | `world_root`, `slab`, `wall_geometry`, `wall_builder`, `prop_factory`, `pace`                                       | einmal pro Map: Platte über der Lava, Wände, Möbel                                          |
 | Dekoration      | `room_theme`, `room_dresser`, `room_layers`, `poster_atlas`, `mesh_batch`, `rack_dresser`, `lettering`, `occupancy` | deterministisch und ohne Kollision; wenige Meshes pro Raum                                  |
 | Licht, Material | `atmosphere`, `world_materials`, `shader_warmup`, `quality`, `perf_probe`                                           | Stimmung über `g_mood`, Qualitätsstufen 0 bis 2 begrenzen im Browser die Pixel der Leinwand |
 | Sicht           | `vision_fog`                                                                                                        | Wandschatten als Maske, die alle Welt-Shader lesen                                          |
-| Spieler         | `player_sync`, `snapshot_clock`, `camera_rig`                                                                       | Figuren ein- und ausblenden, Interpolation, Kamera                                          |
+| Spieler         | `player_sync`, `snapshot_clock`, `own_motion`, `vent_check`, `figure_mesh`, `camera_rig`                            | Figuren ein- und ausblenden, Interpolation, Kamera                                          |
 | Spielzustände   | `meltdown_fx`, `bodies_fx`, `burst_fx`, `spark_mesh`, `interactables`                                               | Kernschmelze, Leichen, Einmal-Effekte, Marker                                               |
-| Overlay         | `world_overlay`, `world_overlay_view`, `emote_icons`                                                                | Namensschilder, Emotes, Tasten-Hinweise und Randpfeile in Bildschirmkoordinaten             |
+| Overlay         | `world_overlay`, `world_overlay_view`, `name_plates`, `plate_atlas`, `emote_icons`                                  | Namensschilder, Emotes, Tasten-Hinweise und Randpfeile in Bildschirmkoordinaten             |
 | Anbindung       | `proximity`, `task_link`, `reconnector`, `sfx_proxy`                                                                | Reichweiten, Aufgaben und Minispiele, Wiederverbinden, Audio-Aufrufe                        |
 
 ### `scripts/ui/`
 
 `ui_theme.gd` legt das Aussehen fest, `ui_kit.gd` liefert kleine Fabrikfunktionen, `ui_text.gd` übersetzt
-Ids in deutsche Texte. Darauf bauen auf:
+Ids in deutsche Texte. Kleine Bausteine sind `action_button`, `key_cap`, `meter_bar` und `portrait`. Darauf
+bauen auf:
 
 - **Vor der Runde:** `start_screen`, `lobby_screen`, `settings_panel`, `portrait_studio`, `lava_backdrop`
 - **In der Runde:** `play_layer` (Layout für Desktop und Handy) mit `status_strip`, `role_card`,
@@ -98,7 +102,8 @@ Ids in deutsche Texte. Darauf bauen auf:
   `alert_banner`, `emote_bar`, `roster_panel`, `toast_stack`, `touch_controls`, `hint_guide`
 - **Meeting und Ende:** `role_reveal`, `meeting_screen`, `vote_card`, `vote_reveal`, `chat_panel`,
   `end_screen`, `screen_fx`, `done_stamp`
-- **Technik:** `reconnect_overlay`, `loading_cover`, `web_bridge` (Adresszeile, Zwischenablage), `user_prefs`
+- **Technik:** `reconnect_overlay`, `loading_cover`, `web_bridge` (Adresszeile, Zwischenablage), `user_prefs`,
+  `hud_cache`
 
 ---
 
@@ -115,7 +120,7 @@ Ids in deutsche Texte. Darauf bauen auf:
 
 ### Tasten
 
-E Aufgabe, F Reparatur und Hotfix, V Schacht, Q Take-Down, R Leiche melden, M Meeting, G Fähigkeit,
+E Aufgabe, F Reparatur und Hotfix, V/B/N Schacht-Ausgänge, Q Take-Down, R Leiche melden, M Meeting, G Fähigkeit,
 T Geister-Chat, Tab Teilnehmerliste, 1 bis 6 Emotes, Esc Menü. Während einer Texteingabe, im Minispiel und
 im Menü sind sie gesperrt.
 
@@ -143,9 +148,10 @@ bis zum ersten Klick oder Tastendruck still; der gewünschte Musikzustand wird g
   Server (x, y) wird zu Godot (x \* 0.01, 0, y \* 0.01). Immer über `Protocol.server_to_world()` gehen, nie
   selbst multiplizieren.
 - **Größe:** Standard-Map `office_complex` mit 6400 x 3800 px, also 64 x 38 Einheiten.
-- **Interpolation:** `SnapshotClock` spielt die 20-Hz-Snapshots leicht verzögert ab (100 ms für andere,
-  55 ms für die eigene Figur) und gleicht Netz-Schwankungen durch minimal schnelleres oder langsameres
-  Abspielen aus. Bei Teleports wird gesprungen. Nie über den letzten Snapshot hinaus rechnen.
+- **Interpolation:** `SnapshotClock` spielt die anderen Spieler leicht verzögert ab, je nach Leitung 100 bis
+  350 ms, und gleicht Netz-Schwankungen durch minimal schnelleres oder langsameres Abspielen aus. Bei
+  Teleports wird gesprungen. Andere Spieler nie über den letzten Snapshot hinaus rechnen. Die eigene Figur
+  läuft über `OwnMotion`.
 - **Reichweiten:** stehen in `protocol.gd` und spiegeln den Server. Dort sind Aufgaben, Panels, Schächte und
   Sabotage-Objekte bis 70 px erreichbar, Hotfix und Leichen bis 60, Take-Down bis 64. Der Client darf enger
   sein, nie weiter.
@@ -182,8 +188,8 @@ den Raumkanten minus `doors`. `fx/wall_geometry.gd` spiegelt dafür `compute_wal
 das der Client über `/api/kinds` lädt. `rotation` 90 und 270 vertauschen Breite und Tiefe der
 Kollisionsfläche.
 
-`godot-3d/maps/*.json` sind Kopien. Nach einer Änderung an `maps/` mitkopieren, sonst zeigen Demo-Szenen und
-Offline-Fallback einen alten Stand.
+`godot-3d/maps/*.json` sind Kopien. Nach einer Änderung an `maps/` mitkopieren, sonst arbeiten Demo-Szenen und
+`tests/client_rules_test.gd` mit einem alten Stand. Nur `kinds.json` ist auch der Offline-Fallback.
 
 Regel für Dekoration (`room_dresser.gd`): Nichts darf wie ein Hindernis aussehen, das keines ist. Flach auf
 dem Boden, an der Wand oder als kleine Pflanze in der Ecke.
@@ -223,8 +229,9 @@ speichert die Szene pro Bildschirm ein PNG und beendet sich.
 
 ## 7. Prüfen und ausliefern
 
-- **Skripte und Szenen laden:** `scripts/godot-check.sh`, auch in CI (`.github/workflows/godot-check.yml`). Er schlägt
-  inzwischen wirklich fehl, wenn ein Skript nicht lädt; bis Dezember 2026 meldete er immer Erfolg.
+- **Skripte und Szenen laden:** `scripts/godot-check.sh`, auch in CI (`.github/workflows/ci.yml`, Job `web-export`).
+  Er schlägt inzwischen wirklich fehl, wenn ein Skript nicht lädt; bis Dezember 2026 meldete er immer Erfolg.
+- **Client-Regeln:** `godot --headless --path godot-3d --script res://tests/client_rules_test.gd`, auch in CI
 - **Audio:** `godot --headless --path godot-3d res://scripts/audio/sfx_selftest.tscn`
 - **Web-Export:** `scripts/godot-web-export.sh` baut nach `godot-3d/exports/` (gitignored) samt `.gz` und
   `.br`. `--serve` startet danach das Backend, dann `http://localhost:8000/godot/`.
@@ -258,7 +265,7 @@ man etwas, das es im Browser nicht gibt.
 
 ## 9. Offen
 
-- Bildrate auf echter Grafikhardware und auf Handys ist nicht gemessen, bisher nur Software-Rendering.
+- Bildrate auf Handys ist nicht gemessen, auf Laptops fehlt eine neue Messung nach der letzten Optimierung.
 - Safari und iOS sind ungetestet.
 - Eine Runde mit mehreren Menschen im 3D-Client steht aus.
 

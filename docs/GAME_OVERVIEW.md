@@ -4,10 +4,10 @@ Eine kompakte, vollständige Beschreibung des Spiels, gedacht zum Teilen mit
 Leuten, die noch keine Runde gespielt haben. Stand: **2026-12-26**, beide
 Clients (Browser-2D + Godot-3D) sind feature-vollständig.
 
-**Adresse:** https://prod-is-lava.dev (Version 2 erst nach dem Umzug auf den neuen Host)
+**Adresse:** https://prod-is-lava.dev
 **Repo:** https://github.com/rausch-tech/merge-commit-mayhem
 
-![Godot-3D-Client - Aerial-View Office-Complex (5 Spieler, 9 Räume, ~390 Möbelstücke)](screenshots/godot-3d-aerial-office-complex.png)
+![Godot-3D-Client: Office-Complex während der Kernschmelze](../static/images/godot/aerial-office-complex.png)
 
 ---
 
@@ -36,7 +36,7 @@ liefert die Witze und den diegetischen Vorwand dafür, dass man „mal eben in
 den Server-Raum musste".
 
 Wir sind eine KI-Firma, deshalb ist **AI durchgehend Teil der Erfahrung**:
-Vibe Coder als Chaos-Rolle, AI-flavored Eventfeed-Texte, AI-Postmortem im
+Vibe Coder als Chaos-Rolle, AI-flavored Last-Words, AI-Postmortem im
 Endscreen und KI-Mitspieler (Bots), die arbeiten, lügen, morden, im Meeting
 mitreden und abstimmen. Damit funktioniert auch eine Runde ganz allein.
 
@@ -69,8 +69,9 @@ mitreden und abstimmen. Damit funktioniert auch eine Runde ganz allein.
    (Hinweise, keine Beweise), 60 s diskutieren + abstimmen.
 7. **Win-Conditions** (in Reihenfolge first-to-fire):
    - Pipeline kollabiert (`pipelineStability ≤ 0`) → **Chaos gewinnt**
-   - „Prod ist Lava“ läuft ab, ohne dass beide Hotfixes stehen → **Chaos gewinnt**
+   - Incidents erreichen 100 → **Chaos gewinnt**
    - Alle Chaos-Agenten ausgevoted oder ausgestiegen → **Release-Team gewinnt**
+   - „Prod ist Lava“ läuft ab, ohne dass beide Hotfixes stehen → **Chaos gewinnt**
    - Genauso viele Chaos-Agenten wie andere am Leben → **Chaos gewinnt**
    - Release-Progress erreicht 100 % → **Release-Team gewinnt**
    - 15 Minuten Timer abgelaufen → **Chaos gewinnt**
@@ -192,7 +193,7 @@ Server ist Master, Client mirror'd):
 | `calm_legacy_service` | **Stability-Balance** - alle drei Metriken im grünen Band halten |
 | `write_release_notes` | **Release-Notes** - click-to-cycle-sort                          |
 
-![Godot-3D-Client - Sprint-Trim Mini-Game („Scope reduzieren")](screenshots/godot-3d-minigame-sprint-trim.png)
+![Godot-3D-Client - Sprint-Trim Mini-Game („Scope reduzieren")](../static/images/godot/minigame-sprint-trim.png)
 
 Bots **überspringen** Mini-Games: Sie stehen etwa so lange am Task, wie ein
 Mensch dafür braucht, und bekommen dann dieselbe Belohnung. Von außen sieht das
@@ -225,7 +226,7 @@ Refill-Optionen:
 - **`refill_coffee`-Task** in der Kitchen → eigene Energy auf max + +15 für
   Nachbarn in 180 px (kleiner Splash, wenn man zusammen am Tisch steht)
 - **Coffee Run** (Caffeine-Collector-Ability) → +35 Coffee an alle in 220 px
-- **`coffee_outage`-Sabotage** → setzt globalen Team-Coffee auf 0, halbiert
+- **`coffee_outage`-Sabotage** → setzt globalen Team-Coffee auf 0, begrenzt
   alle Spieler auf 40 % ihrer Max-Energy
 
 Der Caffeine Collector ist die einzige Rolle, die über 100 Coffee speichern
@@ -456,8 +457,8 @@ alle dynamisch via `GET /api/kinds`. Ein neues Möbelstück wird einmal in
 `kinds.json` ergänzt und ist überall verfügbar.
 
 Ein **Map-Editor** unter `/editor` erlaubt nicht-coderischen Map-Bau -
-2D-Canvas + Three.js-3D-Vorschau Side-by-Side, Save direkt zum Server,
-Undo/Redo, Validation-Strip.
+2D-Canvas + Three.js-3D-Vorschau Side-by-Side, Save direkt zum Server
+(nur lokal mit `MCM_EDITOR_SAVE=1`, sonst Download), Undo/Redo, Validation-Strip.
 
 ---
 
@@ -511,7 +512,7 @@ geht sie zurück.
 - Mobile-Touch-Controls (spielbar auf Phone)
 - Reconnect (30 s Grace nach Disconnect)
 - Map-Editor unter `/editor` mit 3D-Vorschau (Three.js)
-- **Vier Maps** wählbar (default, office_complex mit 390 Möbeln, datacenter,
+- **Vier Maps** wählbar (default, office_complex mit 920 Möbeln, datacenter,
   small-arena), kinds.json als Single Source of Truth
 - Metrik-Export (JSONL pro Tag) für Balancing, lesbar via `GET /api/metrics`
 - **Godot-3D-Client** mit voller Feature-Parität (Lobby, Map-Render,
@@ -521,8 +522,7 @@ geht sie zurück.
 **Was offen ist** (siehe [`ROADMAP.md`](ROADMAP.md) für Details):
 
 - AI-Erweiterungen: Live-Commentary, Meeting-Summary, AI-Postmortem mit echtem LLM statt Templates
-- Touch-Controls + BGM-Layer im Godot-Client
-- Tier 5: Skins, Awards, Account-System; Tier 6: Mod-Support;
+- Tier 5: Skins, Account-System; Tier 6: Mod-Support;
   Tier 7: Live-Service
 
 ---
@@ -531,8 +531,7 @@ geht sie zurück.
 
 1. **AI-Features auf der Roadmap** - was wäre der spannendste nächste
    AI-Touch? Live-Commentary? Per-Player-Prompts? In-Round LLM-NPC-Dialoge?
-2. **Game-Modes neben Among-Us-Klon** - z. B. Bot-Arena (siehe
-   `BOT_ARENA_VISION.md` als Brainstorm-Skizze), Coop-Modi ohne Chaos?
+2. **Game-Modes neben Among-Us-Klon** - z. B. Bot-Arena, Coop-Modi ohne Chaos?
 3. **Erweiterte Rollen** (Bug Squasher, Data Wizard, Legacy Oracle, Incident
    Commander)
 4. **Map-Themen** (Hackathon-Garage, Konferenz-Lounge, Open-Office-Hellscape, …)

@@ -100,7 +100,7 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest -q && \
   npx --yes prettier@3.3.3 --check 'static/**/*.{js,css,html}' '*.md' 'docs/**/*.md' 'CONTRIBUTING.md' 'README.md'
 ```
 
-Pre-commit-Hook (siehe Erst-Setup) macht das automatisch bei jedem `git commit`.
+Der Pre-commit-Hook (siehe Erst-Setup) macht Lint und Format automatisch bei jedem `git commit`, die Tests nicht.
 
 ---
 
@@ -191,14 +191,14 @@ Common types: `feat`, `fix`, `docs`, `chore`, `test`, `refactor`, `style`, `perf
 
 1. `app/game/tasks.py`: Definition zur `TASK_DEFINITIONS`-Liste hinzufügen
 2. `maps/*.json`: Position in `taskAnchors` oder als MapObject setzen (Standard-Map ist `office_complex`)
-3. `static/sprites.js`: Sprite-Mapping in `SPRITES` ergänzen (Sheet `ui_icon_set.png`)
+3. `static/sprites.js`: Sprite-Mapping in `SPRITES` ergänzen (Atlas `static/images/2d/icons.webp`)
 4. Test in `tests/test_tasks.py` (oder erweitern)
 
 ### Neue Sabotage implementieren
 
 1. `app/game/sabotages.py`: `SabotageDefinition` zur Liste hinzufügen
 2. `app/game/controllers/sabotages.py`: Effekt-Branch (ausführlich: [`HOWTO-SABOTAGE.md`](HOWTO-SABOTAGE.md))
-3. `static/sprites.js`: Icon-Mapping (Sheet `sabotage_icons.png`)
+3. `static/sprites.js`: Icon-Mapping (Atlas `static/images/2d/sabotages.webp`)
 4. `static/sabotages.js:TITLE_LABELS`: Anzeige-Name
 5. Test in `tests/test_sabotages.py`
 

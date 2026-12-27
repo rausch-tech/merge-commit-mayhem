@@ -104,7 +104,7 @@ def _safe_complete(client: LLMClient, system: str, user: str) -> str | None:
     """Runs on the thread pool. Never raises, so the Future always returns."""
     try:
         return client.complete(system=system, user=user, max_tokens=32)
-    except Exception as exc:  # noqa: BLE001 - boundary log
+    except Exception as exc:  # boundary log
         logger.warning("llm thread-pool call raised: %s", exc)
         return None
 

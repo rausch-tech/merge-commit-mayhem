@@ -1,6 +1,6 @@
 """
-Wall geometry helpers. Concrete wall rectangles are computed from a map's
-wallLines at GameMap-load time -- see app/game/game_map.py.
+Wall constants and collision. The wall rectangles themselves are derived from
+room edges and doors by ``compute_walls`` in app/game/game_map.py.
 """
 
 from typing import Final
@@ -8,43 +8,6 @@ from typing import Final
 WALL_THICKNESS: Final[int] = 8
 DOOR_WIDTH_DEFAULT: Final[int] = 120
 PLAYER_COLLISION_RADIUS: Final[float] = 20.0
-
-
-def vertical_wall_segments(
-    line_x: int,
-    doors: list[tuple[int, int]],
-    map_height: int,
-) -> list[tuple[int, int, int, int]]:
-    """Return wall rectangles for a vertical line at line_x with door cutouts.
-    Each door is (center_y, width). map_height defines the bottom edge."""
-    segments: list[tuple[int, int, int, int]] = []
-    last_y = 0
-    for cy, w in sorted(doors, key=lambda d: d[0]):
-        top = cy - w // 2
-        if top > last_y:
-            segments.append((line_x - WALL_THICKNESS, last_y, line_x + WALL_THICKNESS, top))
-        last_y = cy + w // 2
-    if last_y < map_height:
-        segments.append((line_x - WALL_THICKNESS, last_y, line_x + WALL_THICKNESS, map_height))
-    return segments
-
-
-def horizontal_wall_segments(
-    line_y: int,
-    doors: list[tuple[int, int]],
-    map_width: int,
-) -> list[tuple[int, int, int, int]]:
-    """Same as vertical_wall_segments but for a horizontal wall line."""
-    segments: list[tuple[int, int, int, int]] = []
-    last_x = 0
-    for cx, w in sorted(doors, key=lambda d: d[0]):
-        left = cx - w // 2
-        if left > last_x:
-            segments.append((last_x, line_y - WALL_THICKNESS, left, line_y + WALL_THICKNESS))
-        last_x = cx + w // 2
-    if last_x < map_width:
-        segments.append((last_x, line_y - WALL_THICKNESS, map_width, line_y + WALL_THICKNESS))
-    return segments
 
 
 def resolve_wall_collision(

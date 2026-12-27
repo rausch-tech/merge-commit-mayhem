@@ -9,8 +9,7 @@ zweier Raeume ist eine Wand, abzueglich aller Tueren auf dieser Kante.
 Map-Aussenkanten werden nicht gewallt (Player-Clamp im MovementController).
 
 Slice-3-Schema-Bruch (2026-04-27): das alte ``wallLines`` ist entfernt.
-Maps mit dem alten Feld werfen Pydantic-Validation-Errors; Migration via
-``scripts/migrate_walls_to_doors.py`` ist die einmalige Konversion.
+Maps mit dem alten Feld werfen Pydantic-Validation-Errors.
 
 Mehrere Karten liegen unter /maps/*.json. ``discover_maps`` scannt das
 Verzeichnis; ``MAP_REGISTRY`` ist die lazy gefuellte module-globale
@@ -43,7 +42,7 @@ class Door(BaseModel):
 
     ``position`` is a coordinate along the shared edge: y for vertical
     shared edges (rooms side-by-side), x for horizontal shared edges
-    (rooms top/bottom). ``width`` is the gap size, defaults to 240.
+    (rooms top/bottom). ``width`` is the gap size, defaults to 120.
     ``door_kind`` is a client-side asset hint (browser ignores it; Godot
     maps it to a PackedScene like ``office_door`` or ``glass_panel``).
     """
@@ -55,11 +54,6 @@ class Door(BaseModel):
     position: int
     width: int = DOOR_WIDTH_DEFAULT
     door_kind: str = "office_door"
-
-
-# Allowed values for the optional Godot-flavour fields on ``Room``.
-_FLOOR_MATERIALS: Final[tuple[str, ...]] = ("office", "kitchen", "server", "legacy")
-_LIGHTING_PROFILES: Final[tuple[str, ...]] = ("neutral", "warm", "cold", "dim")
 
 
 class Room(BaseModel):
@@ -221,8 +215,7 @@ class GameMap(BaseModel):
     # Slice-3 (Tier 4 prep): doors live as a top-level list, each door
     # references two adjacent rooms by id. Walls are auto-derived from
     # adjacent room edges (see ``compute_walls``); no separate
-    # ``wallLines`` storage anymore. Migration via
-    # scripts/migrate_walls_to_doors.py.
+    # ``wallLines`` storage anymore.
     doors: list[Door] = Field(default_factory=list)
     spawn_points: list[SpawnPoint] = Field(default_factory=list)
     task_anchors: list[TaskAnchor] = Field(default_factory=list)
@@ -511,15 +504,3 @@ def save_map(map_id: str, raw: dict[str, Any], maps_dir: Path | None = None) -> 
     tmp.replace(target)
     reload_map_registry()
     return parsed
-
-
-def resolve_default_map_id(registry: dict[str, GameMap] | None = None) -> str:
-    """Return ``DEFAULT_MAP_ID`` if present in the registry, else the first
-    sorted id (registry guarantees alphabetic ordering). Falls back to the
-    constant if the registry is empty so the wire field is never blank."""
-    reg = registry if registry is not None else get_map_registry()
-    if DEFAULT_MAP_ID in reg:
-        return DEFAULT_MAP_ID
-    if reg:
-        return next(iter(sorted(reg.keys())))
-    return DEFAULT_MAP_ID

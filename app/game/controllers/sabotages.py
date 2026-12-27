@@ -94,7 +94,7 @@ class SabotagesController:
             room.pipeline_stability = max(0, room.pipeline_stability - 20)
         elif sabotage_id == "coffee_outage":
             room.coffee_level = 0
-            # Tier 3.5: outage also halves every player's personal energy.
+            # The outage also caps every player's personal energy at 40 %.
             for p in room.players.values():
                 p.coffee_energy = min(p.coffee_energy, p.max_coffee * 0.4)
         elif sabotage_id == "mandatory_meeting":

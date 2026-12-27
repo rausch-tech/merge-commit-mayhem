@@ -316,7 +316,7 @@ def tick(m: BotManager, bot: BotState, clock: float, dt: float) -> None:
             talk.first_at = MEETING_DURATION_SECONDS
             _say(m, bot, opening_line(m, bot), clock)
     if talk.voted_for is None and clock >= talk.vote_at:
-        _vote(m, bot, clock)
+        _vote(m, bot)
 
 
 def ghost_line(m: BotManager, bot: BotState) -> str:
@@ -668,7 +668,7 @@ def _chaos_vote(m: BotManager, bot: BotState, alive: list[str]) -> str:
     return ""
 
 
-def _vote(m: BotManager, bot: BotState, clock: float) -> None:
+def _vote(m: BotManager, bot: BotState) -> None:
     assert bot.talk is not None
     target = bot.talk.announced if bot.talk.announced is not None else choose_vote(m, bot)
     try:

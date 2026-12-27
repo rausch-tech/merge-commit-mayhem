@@ -1,4 +1,4 @@
-"""Tier 0.x — Performance baseline (synthetic 12-player load).
+"""Tier 0.x: Performance baseline (synthetic 12-player load).
 
 Measures the in-memory cost of the server's hot path before we port to a
 second client (Godot, Tier 4). Skips the WebSocket layer entirely; the
@@ -21,10 +21,10 @@ import sys
 import time
 from pathlib import Path
 
-# Allow running directly without PYTHONPATH=. — script lives under scripts/.
+# Allow running directly without PYTHONPATH=.; the script lives under scripts/.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.game.game_room import GameRoom  # noqa: E402
+from app.game.game_room import GameRoom
 
 TICK_DT = 1.0 / 20  # mirrors app.main.TICK_DT
 
@@ -52,10 +52,10 @@ def run_baseline(num_players: int, seconds: float) -> dict:
 
     chaos_ids = [pid for pid, p in room.players.items() if p.team == "chaos_agents"]
     if not chaos_ids:
-        raise RuntimeError("No chaos agent assigned — cannot exercise sabotage path.")
+        raise RuntimeError("No chaos agent assigned, cannot exercise sabotage path.")
 
     # Random walk inputs so movement code does real work each tick.
-    from app.game.models import InputState  # noqa: PLC0415
+    from app.game.models import InputState
 
     def _random_axis() -> InputState:
         return InputState(
@@ -89,13 +89,13 @@ def run_baseline(num_players: int, seconds: float) -> dict:
         if sabotage_id and t == sabotage_at_tick:
             try:
                 room.trigger_sabotage(chaos_ids[0], sabotage_id)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
         # And repair it (if a panel exists) to flex the lights/comms branches.
         if sabotage_id and t == sabotage_repaired_at_tick:
             try:
                 room.repair_sabotage(player_ids[1], sabotage_id)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 pass
 
         t0 = time.perf_counter()

@@ -11,6 +11,13 @@
 # Gitignored, but required: output of scripts/godot-web-export.sh.
 !godot-3d/exports
 
+# Source media that no client requests: sprite sheets and music originals.
+images/*.png
+!images/cover.png
+!images/ingame.png
+sounds/*.mp3
+sounds/*.ogg
+
 **/__pycache__
 **/*.pyc
 **/*.import

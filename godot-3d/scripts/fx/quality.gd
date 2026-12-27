@@ -8,7 +8,6 @@ extends RefCounted
 const LOW: int = 0
 const MEDIUM: int = 1
 const HIGH: int = 2
-const LEVEL_NAMES: PackedStringArray = ["Niedrig", "Mittel", "Hoch"]
 
 # The levels differ in resolution and amounts only. Edge smoothing, glow and
 # shadows stay the same: changing them makes the browser rebuild everything it

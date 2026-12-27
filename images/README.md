@@ -1,34 +1,37 @@
 # Images
 
-Composite spritesheets + single-asset images für MCM. Generiert per AI nach den Prompts in `merge_conflict_mayhem_project/docs/05_asset_pack_master_prompt.md`.
+Composite spritesheets + single-asset images für MCM. Generiert per AI nach den Prompts in `merge_conflict_mayhem_project/docs/05_asset_pack_master_prompt.md`, außer `ingame.png` (Screenshot des 3D-Clients).
 
-## Aktiv genutzt
+## Quellen für verkleinerte Kopien
 
-| Datei                | Verwendung                                                        |
-| -------------------- | ----------------------------------------------------------------- |
-| `logo.png`           | Header in der Lobby (`static/index.html` `#lobby-logo`)           |
-| `figuren.png`        | Charakter-Sprites auf der Spielkarte (5×2 Grid, color-keyed)      |
-| `sabotage_icons.png` | Drei Sabotage-Buttons unten rechts (5×2 Grid, erste 3 oben links) |
-| `ui_icon_set.png`    | Task-Marker auf der Map (4×3 Grid)                                |
-| `role_badges.png`    | Rolle-Badge in HUD + Endscreen (5×2 Grid)                         |
+Die Clients laden diese Sheets nicht direkt, sondern Kopien daraus:
 
-Tile-Mapping liegt in `static/sprites.js` als `SPRITES`-Objekt.
+| Datei                      | 2D-Client (`static/images/2d/`) | Godot-Client (`godot-3d/assets/ui/icons/`) |
+| -------------------------- | ------------------------------- | ------------------------------------------ |
+| `logo.png`                 | `logo.webp`                     | -                                          |
+| `figuren.png`              | `characters.webp`               | -                                          |
+| `sabotage_icons.png`       | `sabotages.webp`                | Icons                                      |
+| `ui_icon_set.png`          | `icons.webp`                    | Icons                                      |
+| `role_badges.png`          | `badges.webp`                   | Icons                                      |
+| `action_ability_icons.png` | -                               | Icons                                      |
 
-## Reserviert (noch nicht integriert)
+## Direkt genutzt
 
-Diese Sheets sind im Repo damit sie verfügbar sind, wenn die passenden Features kommen:
+| Datei        | Verwendung                                                     |
+| ------------ | -------------------------------------------------------------- |
+| `cover.png`  | Titelbild in `README.md`, Prüfung in `scripts/deploy_smoke.py` |
+| `ingame.png` | Vorschaubild der Webseiten beim Teilen von Links               |
 
-| Datei                     | Wofür gedacht                                                    | Wann integriert |
-| ------------------------- | ---------------------------------------------------------------- | --------------- |
-| `buttons.png`             | UI-Buttons mit echten Sprites statt CSS                          | Tier 4 Polish   |
-| `pansels_ui_frames.png`   | Panel-/Frame-Hintergründe (Lobby, Endscreen, Sidebar)            | Tier 4 Polish   |
-| `room_labels.png`         | In-World-Schilder über Räumen (statt Text-Overlay auf Canvas)    | Tier 3 Godot    |
-| `action_ability_icons.png` | Spezial-Fähigkeiten der erweiterten Rollen (Ping, Distract, Speed Boost, etc.) | Tier 5 erweiterte Rollen |
-| `cover.png`               | Splash-Screen / Loading-Screen                                   | Tier 4 Polish   |
-| `ingame.png`              | Reference-Visualisierung — kein Asset, sondern Look-Ziel         | Vorlage für Godot Tilemap-Stil |
+## Nicht genutzt, als Ausgangsmaterial behalten
+
+| Datei                   | Inhalt                        |
+| ----------------------- | ----------------------------- |
+| `buttons.png`           | UI-Buttons                    |
+| `pansels_ui_frames.png` | Panel- und Frame-Hintergründe |
+| `room_labels.png`       | Schilder für Räume            |
 
 ## Hinweise
 
 - **Keine Bildbearbeitung committen ohne Notiz.** Diese Sheets sind die einzige Quelle. Wenn du sie zerschnipselst (z. B. einzelne Tiles als separate PNGs), benenn die Originale nicht um.
-- **Sprite-Coords stehen im Code**, nicht in den Sheets. Wenn du ein Sheet ergänzt oder neu generierst, prüf gegen `static/sprites.js` ob die `SPRITES`-Einträge noch passen.
+- **Sprite-Coords stehen im Code**, nicht in den Sheets. `static/sprites.js` bezieht sich auf die gepackten Atlanten in `static/images/2d/`, nicht auf die Originale hier. Wenn du einen Atlas neu erzeugst, prüf, ob die `SPRITES`-Einträge noch passen.
 - **Lizenz:** AI-generiert von Sven für dieses Projekt. Keine externe Verwendung ohne Rücksprache.

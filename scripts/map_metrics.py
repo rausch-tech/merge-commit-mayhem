@@ -22,16 +22,16 @@ from typing import Final
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.game.bots.navigation import NavGrid  # noqa: E402
-from app.game.game_map import (  # noqa: E402
+from app.game.bots.navigation import NavGrid
+from app.game.game_map import (
     GameMap,
     compute_room_walls,
     get_map_registry,
     load_map,
     map_object_aabb,
 )
-from app.game.map_layout import MapLayout  # noqa: E402
-from app.game.sabotages import NORMAL_SPEED  # noqa: E402
+from app.game.map_layout import MapLayout
+from app.game.sabotages import NORMAL_SPEED
 
 LANE: Final[int] = 160
 SEALED: Final[int] = 60  # barely a player wide: reads as closed

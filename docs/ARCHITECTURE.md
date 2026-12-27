@@ -81,6 +81,8 @@ for room in registry:
             Restzeit, getrennte Spieler, Siegbedingungen
         MEETING:
             Restzeit, Bots (Chat und Stimmen), Auflösung wenn alle gestimmt haben
+        VERDICT:
+            5,5 s Pause, nur ihre eigene Uhr läuft
     game_state und private_state an jeden Menschen, einzeln gefiltert
     dann Ereignisse: Chat, Minispiel, Abstimmungsergebnis, Rundenende
 ```
@@ -128,6 +130,7 @@ app/
 ├── protocol.py             Pydantic models for incoming/outgoing messages
 ├── ws.py                   ConnectionManager: Sessions, eine Sendewarteschlange pro Socket
 ├── static_files.py         vorkomprimierte Dateien (.br/.gz), ETag, COOP/COEP für /godot/
+├── limits.py               Grenzen pro Adresse, Tick-Auslastung
 └── game/
     ├── balance.py          Balance-Konstanten: Sicht, Cooldowns, Kernschmelze, Chat
     ├── map_layout.py       abgeleitete Geometrie pro Map, gecacht
@@ -165,7 +168,7 @@ app/
     ├── llm.py              LLMClient Protocol + AnthropicClient + LocalOpenAIClient
     ├── kinds_registry.py   maps/kinds.json single source of truth + /api/kinds
     ├── metrics_export.py + metrics_aggregate.py  per-day JSONL + /api/metrics
-    ├── ai_flavor.py        LLM-styled event-feed texts + postmortem template
+    ├── ai_flavor.py        LLM-styled last words + postmortem template
     ├── minigames/          Per-task plugins (test_suite_repair, cable_pairing, …)
     ├── models.py           Phase enum + Player domain model (mit is_bot)
     ├── room_code.py        4-char ABCD generator (alphabet without I/O)

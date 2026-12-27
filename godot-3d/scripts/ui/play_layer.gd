@@ -5,7 +5,6 @@ extends Control
 # belongs to the office. Knows two layouts: roomy and phone.
 
 signal role_requested
-signal map_toggled
 signal roster_requested
 
 var player_id: String = ""
@@ -31,8 +30,6 @@ var _prompt_slot: VBoxContainer
 var _timer_box: PanelContainer
 var _map_box: PanelContainer
 var _map_title: Label
-var _menu: Button
-var _roster_button: Button
 var _corner: HBoxContainer
 var _ghost_box: PanelContainer
 var _map_large: bool = false
@@ -102,8 +99,8 @@ func _build_map() -> void:
 	minimap.room_changed.connect(func(title: String) -> void: _map_title.text = title)
 	add_child(_map_box)
 	_corner = UiKit.row(4)
-	_roster_button = _corner_button("Team", func() -> void: roster_requested.emit())
-	_menu = _corner_button("Menü", func() -> void: TouchControls.press_key(KEY_ESCAPE, true))
+	_corner_button("Team", func() -> void: roster_requested.emit())
+	_corner_button("Menü", func() -> void: TouchControls.press_key(KEY_ESCAPE, true))
 	add_child(_corner)
 
 
@@ -233,7 +230,6 @@ func _on_map_input(event: InputEvent) -> void:
 		UiKit.click()
 		_map_box.reset_size()
 		layout()
-		map_toggled.emit()
 
 
 func set_role(role_info: Dictionary) -> void:

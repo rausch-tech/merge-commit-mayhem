@@ -15,7 +15,12 @@ Live auf `https://prod-is-lava.dev` seit dem 26. Dezember 2026.
 
 - **3D-Client:** Beim Laufen stockte die eigene Figur, sobald ein Serverpaket ein paar Millisekunden zu spät kam. Sie läuft jetzt sofort los, der Server bestätigt jede Eingabe, und der Client rechnet in denselben Schritten weiter, Mitspieler bekommen einen Puffer passend zur Leitung
 - **3D-Client auf Laptops:** Auf einem 3840er Bildschirm mit integrierter Grafik lief das Spiel nur mit 15 bis 20 Bildern pro Sekunde. Die Leinwand im Browser hat jetzt eine Obergrenze je Qualitätsstufe, die Oberfläche wird zwischengespeichert und die Namensschilder kommen aus einer Textur. Schwache Grafik startet auf Mittel
+- **Karten-Editor:** Vorschaubilder und 3D-Vorschau fanden die Modelle nicht und zeigten nur Platzhalter
 - **Pipeline:** Der Deploy-Aufruf an Coolify nutzt POST
+
+#### Removed
+
+- **Aufgeräumt:** ungenutzter Code in Server und Clients, 49 ungenutzte Kenney-Sounds, alte Screenshots, die Arbeitsnotizen aus dem April und der doppelte Workflow `godot-check` (die Prüfung läuft in `ci.yml`). Das Docker-Image enthält die Bild- und Musikquellen nicht mehr. Doku mit dem Code abgeglichen, Abhängigkeiten aktualisiert
 
 #### Added
 
