@@ -36,6 +36,7 @@ static var _tab_checked: bool = false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	Quality.level()  # settles the size of the canvas
 	UiTheme.fit_window(get_window())
 	if not WebBridge.active() and bool(UserPrefs.read("fullscreen", false)):
 		UserPrefs.set_fullscreen(true)

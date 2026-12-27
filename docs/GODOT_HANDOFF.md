@@ -76,16 +76,16 @@ godot-3d/
 
 ### `scripts/fx/`
 
-| Bereich         | Dateien                                                                                                             | Aufgabe                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Statische Welt  | `world_root`, `slab`, `wall_geometry`, `wall_builder`, `prop_factory`                                               | einmal pro Map: Platte über der Lava, Wände, Möbel                              |
-| Dekoration      | `room_theme`, `room_dresser`, `room_layers`, `poster_atlas`, `mesh_batch`, `rack_dresser`, `lettering`, `occupancy` | deterministisch und ohne Kollision; wenige Meshes pro Raum                      |
-| Licht, Material | `atmosphere`, `world_materials`, `shader_warmup`, `quality`, `perf_probe`                                           | Stimmung über `g_mood`, Qualitätsstufen 0 bis 2                                 |
-| Sicht           | `vision_fog`                                                                                                        | Wandschatten als Maske, die alle Welt-Shader lesen                              |
-| Spieler         | `player_sync`, `snapshot_clock`, `camera_rig`                                                                       | Figuren ein- und ausblenden, Interpolation, Kamera                              |
-| Spielzustände   | `meltdown_fx`, `bodies_fx`, `burst_fx`, `spark_mesh`, `interactables`                                               | Kernschmelze, Leichen, Einmal-Effekte, Marker                                   |
-| Overlay         | `world_overlay`, `world_overlay_view`, `emote_icons`                                                                | Namensschilder, Emotes, Tasten-Hinweise und Randpfeile in Bildschirmkoordinaten |
-| Anbindung       | `proximity`, `task_link`, `reconnector`, `sfx_proxy`                                                                | Reichweiten, Aufgaben und Minispiele, Wiederverbinden, Audio-Aufrufe            |
+| Bereich         | Dateien                                                                                                             | Aufgabe                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Statische Welt  | `world_root`, `slab`, `wall_geometry`, `wall_builder`, `prop_factory`                                               | einmal pro Map: Platte über der Lava, Wände, Möbel                                          |
+| Dekoration      | `room_theme`, `room_dresser`, `room_layers`, `poster_atlas`, `mesh_batch`, `rack_dresser`, `lettering`, `occupancy` | deterministisch und ohne Kollision; wenige Meshes pro Raum                                  |
+| Licht, Material | `atmosphere`, `world_materials`, `shader_warmup`, `quality`, `perf_probe`                                           | Stimmung über `g_mood`, Qualitätsstufen 0 bis 2 begrenzen im Browser die Pixel der Leinwand |
+| Sicht           | `vision_fog`                                                                                                        | Wandschatten als Maske, die alle Welt-Shader lesen                                          |
+| Spieler         | `player_sync`, `snapshot_clock`, `camera_rig`                                                                       | Figuren ein- und ausblenden, Interpolation, Kamera                                          |
+| Spielzustände   | `meltdown_fx`, `bodies_fx`, `burst_fx`, `spark_mesh`, `interactables`                                               | Kernschmelze, Leichen, Einmal-Effekte, Marker                                               |
+| Overlay         | `world_overlay`, `world_overlay_view`, `emote_icons`                                                                | Namensschilder, Emotes, Tasten-Hinweise und Randpfeile in Bildschirmkoordinaten             |
+| Anbindung       | `proximity`, `task_link`, `reconnector`, `sfx_proxy`                                                                | Reichweiten, Aufgaben und Minispiele, Wiederverbinden, Audio-Aufrufe                        |
 
 ### `scripts/ui/`
 

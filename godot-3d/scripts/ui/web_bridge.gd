@@ -85,6 +85,17 @@ static func shaders_pending() -> int:
 	return int(JavaScriptBridge.eval("typeof glQueue === 'object' ? glQueue.pending() : 0", true))
 
 
+# Upper limit for the pixels of the canvas, see mcmScreen in web/shell.html.
+static func limit_pixels(count: int) -> void:
+	if active():
+		JavaScriptBridge.eval("if (typeof mcmScreen === 'object') mcmScreen.pixels = %d" % count, true)
+
+
+# Graphics that share memory and power with the processor, as in most laptops.
+static func weak_graphics() -> bool:
+	return active() and bool(JavaScriptBridge.eval("typeof mcmScreen === 'object' && mcmScreen.weak", true))
+
+
 static func copy(content: String) -> void:
 	if not active():
 		DisplayServer.clipboard_set(content)

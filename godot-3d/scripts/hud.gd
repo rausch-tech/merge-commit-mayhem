@@ -49,6 +49,9 @@ var _end: EndScreen
 var _role_view: RoleReveal
 var _hints: HintGuide
 var _overlay_slot: Control
+var _cache: HudCache
+var _play_layer: CanvasLayer
+var _shown: Dictionary = {}
 
 
 func _ready() -> void:
@@ -77,11 +80,19 @@ func _ready() -> void:
 	_end.visible = false
 	_overlay_slot = Control.new()
 	_overlay_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for part: Control in [_fx, _touch, _play, _roster_slot, _meeting, _reveal, _end, _overlay_slot, ReconnectOverlay.new()]:
+	_play_layer = CanvasLayer.new()
+	_play_layer.layer = layer
+	add_child(_play_layer)
+	_play.theme = _root.theme
+	_play_layer.add_child(_play)
+	_cache = HudCache.new(_play_layer)
+	for part: Control in [_fx, _touch, _cache, _roster_slot, _meeting, _reveal, _end, _overlay_slot, ReconnectOverlay.new()]:
 		_root.add_child(part)
 	_overlay_slot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_roster_slot.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_wire()
+	_play.toasts.child_entered_tree.connect(func(_toast: Node) -> void: _cache.wake())
+	_play.banner.resized.connect(_cache.wake)
 
 
 func _wire() -> void:
@@ -223,6 +234,8 @@ func _change_phase(phase: String) -> void:
 	_phase = phase
 	# Behind the reveal, and for those who click it away early.
 	_play.visible = phase in [PLAYING, VERDICT]
+	_cache.visible = _play.visible
+	_cache.refresh()
 	_touch.visible = _play.touch and phase == PLAYING
 	if phase != PLAYING:
 		_undiscovered = false
@@ -275,6 +288,7 @@ func set_local_position(x_px: float, y_px: float) -> void:
 
 func set_task_prompt(task_id: String, progress: float, holding: bool) -> void:
 	_play.set_task_prompt(task_id, progress, holding)
+	_redraw_on_change("task", [task_id, holding], holding)
 	if holding and _hints != null and is_instance_valid(_hints):
 		_hints.on_task_progress()
 
@@ -282,6 +296,14 @@ func set_task_prompt(task_id: String, progress: float, holding: bool) -> void:
 func set_proximity_actions(actions: Dictionary) -> void:
 	_play.actions.set_actions(actions)
 	_play.prompt.set_actions(actions)
+	_redraw_on_change("actions", actions)
+
+
+# The interface is drawn five times a second. What answers the player shows at once.
+func _redraw_on_change(what: String, now: Variant, moving: bool = false) -> void:
+	if moving or _shown.get(what) != now:
+		_shown[what] = now.duplicate()
+		_cache.wake(0.2)
 
 
 func on_task_completed() -> void:
@@ -343,6 +365,8 @@ func is_text_input_active() -> bool:
 
 func _input(event: InputEvent) -> void:
 	_notice_touch(event)
+	if event is InputEventKey and is_text_input_active():
+		_cache.wake()
 	var key: InputEventKey = event as InputEventKey
 	if key == null or key.echo or _phase != PLAYING:
 		return

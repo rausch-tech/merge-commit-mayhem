@@ -127,7 +127,7 @@ func lamp_color(i: int) -> Color:
 	return _lamps[i].light_color
 
 func apply_quality(level: int) -> void:
-	RenderingServer.directional_shadow_atlas_set_size(2048 if level >= Quality.HIGH else 1024, true)
+	RenderingServer.directional_shadow_atlas_set_size(2048 if level >= Quality.MEDIUM else 1024, true)
 
 func _process(delta: float) -> void:
 	_t += delta

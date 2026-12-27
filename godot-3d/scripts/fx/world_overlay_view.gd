@@ -33,6 +33,7 @@ func _init() -> void:
 	plates = NamePlates.new(_font)
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_bubble = box(Color(0.96, 0.97, 1.0, 0.97), 12)
 	_tag = box(Color(0.03, 0.05, 0.20, 0.85), 5)
 	_key = box(Color("f4f6fb"), 6)

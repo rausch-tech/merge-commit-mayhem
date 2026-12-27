@@ -228,7 +228,7 @@ func _apply_quality(level: int) -> void:
 		mm.visible_instance_count = int(mm.instance_count * [0.3, 0.6, 1.0][level])
 	var vp: Viewport = get_viewport()
 	vp.msaa_3d = Quality.MSAA
-	vp.scaling_3d_scale = Quality.SCALE[level]
+	vp.scaling_3d_scale = Quality.scale_3d()
 
 # -- frame -------------------------------------------------------------------
 
