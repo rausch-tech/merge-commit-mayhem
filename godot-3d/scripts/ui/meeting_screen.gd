@@ -12,6 +12,7 @@ const URGENT_SECONDS: int = 10
 
 var player_id: String = ""
 var mates: Array = []
+var bot_chat_model: bool = false
 
 var _title: Label
 var _context: Label
@@ -135,6 +136,9 @@ func open(alive: bool) -> void:
 	_chat.clear_log()
 	_chat.set_hint("Nur Geister lesen das" if not alive else "Sag, was du gesehen hast")
 	_chat.add_notice("Du bist raus. Andere Geister hören dich, die Lebenden nicht." if not alive else "Ihr habt eine Minute. Redet, dann stimmt ab.")
+	# A solo round starts without the lobby, where this is on screen all the time.
+	if alive and bot_chat_model:
+		_chat.add_notice(UiText.BOT_CHAT_MODEL)
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.2)
 

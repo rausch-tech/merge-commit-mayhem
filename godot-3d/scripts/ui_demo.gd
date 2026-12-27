@@ -76,6 +76,7 @@ func _lobby() -> void:
 	lobby.player_id = "p0"
 	add_child(lobby)
 	lobby.set_room("LAVA")
+	lobby.show_model_note(true)
 	lobby.apply_lobby_state({
 		"players": players(), "selectedMapId": "office_complex", "map": map_data(),
 		"availableMaps": [{"id": "default", "name": "default-office"}, {"id": "office_complex", "name": "office-complex"}, {"id": "small", "name": "small-arena"}],
@@ -136,6 +137,7 @@ func _hud_screen(screen: String) -> void:
 	add_child(hud)
 	var chaos: bool = screen in ["chaos", "crowded", "meltdown_chaos", "role_chaos", "roster_chaos", "meeting_chaos", "emotes"]
 	hud.call("set_player_id", "p0")
+	hud.call("set_bot_chat_model", true)
 	hud.call("set_map_data", map_data())
 	if not screen.begins_with("role"):
 		hud.set("_role_seen", role(chaos)["role"])

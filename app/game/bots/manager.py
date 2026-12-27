@@ -10,6 +10,7 @@ them as well. The parts:
 - ``meeting_talk`` / ``phrases``: chat and votes
 - ``navigation``: paths around furniture
 - ``decision``: optional LLM that nominates the next task
+- ``chat_writer``: optional LLM that phrases the lines in meetings
 
 This module is the body: walking, working, being stuck, timers. Brains run a
 few times per second and take turns, walking runs on every tick.
@@ -29,6 +30,7 @@ from typing import TYPE_CHECKING, Final
 
 from app.game.balance import MEETING_DURATION_SECONDS
 from app.game.bots import chaos, meeting_talk, release
+from app.game.bots.chat_writer import VOICES, ChatWriter
 from app.game.bots.decision import DecisionState, tick_llm_cooldowns
 from app.game.bots.memory import Memory
 from app.game.bots.navigation import NavGrid, nav_for
@@ -95,6 +97,9 @@ class BotManager:
             max_workers=4, thread_name_prefix="bot-llm"
         )
         self.decisions: dict[str, DecisionState] = {}
+        # Shared by all rooms and with a pool of its own. None: templates only.
+        self.chat_writer: ChatWriter | None = None
+        self._voices: dict[str, str] = {}
 
         # Per round
         self.round_size = 0
@@ -113,6 +118,20 @@ class BotManager:
     def set_llm(self, client: LLMClient | None) -> None:
         """Wire (or unwire) the LLM provider. None falls back to the heuristic."""
         self.llm = client
+
+    def set_chat_writer(self, writer: ChatWriter | None) -> None:
+        self.chat_writer = writer
+
+    def voice_of(self, bot_id: str) -> str:
+        """How this bot writes. Fixed as long as it is in the room, and no two
+        bots share one while there are enough."""
+        if bot_id not in self._voices:
+            # A copy of the generator: the real one must not notice.
+            rng = random.Random()
+            rng.setstate(self.rng.getstate())
+            free = [v for v in VOICES if v not in self._voices.values()]
+            self._voices[bot_id] = rng.choice(free or VOICES)
+        return self._voices[bot_id]
 
     @property
     def nav(self) -> NavGrid:
@@ -172,12 +191,16 @@ class BotManager:
     def _forget(self, bot_id: str) -> None:
         self._bots.pop(bot_id, None)
         self.decisions.pop(bot_id, None)
+        self._voices.pop(bot_id, None)
 
     def is_bot(self, player_id: str) -> bool:
         return player_id in self._bots
 
     def bot_ids(self) -> list[str]:
         return list(self._bots.keys())
+
+    def bots(self) -> Iterable[BotState]:
+        return self._bots.values()
 
     def state_for(self, bot_id: str) -> BotState | None:
         return self._bots.get(bot_id)
@@ -600,6 +623,7 @@ class BotManager:
         self._in_meeting = False
         for bot in self._bots.values():
             meeting_talk.learn_from_verdict(self, bot)
+            meeting_talk.drop_draft(bot)
             bot.talk = None
             bot.reported_now = False
             bot.noticed_body_at = None

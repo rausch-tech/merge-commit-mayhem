@@ -8,10 +8,16 @@ A bot says at most two things per meeting: an opening line, and later an answer
 (to an accusation, a question or a lie it noticed) or a closing remark. Lines
 are staggered so a human can follow. Chaos bots use the same phrases, they just
 make up where they were and whom to blame.
+
+With a ``ChatWriter`` a line is decided a moment before it is due, and a language
+model rephrases it in the meantime. The template stays the fallback. A human who
+talks to a bot that has nothing to say then gets one short extra reply. Both
+change what people read, not what other bots understand.
 """
 
 from __future__ import annotations
 
+import concurrent.futures
 import random
 import re
 from collections.abc import Iterable
@@ -19,10 +25,10 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
 from app.game.balance import CHAT_MAX_LENGTH, MEETING_DURATION_SECONDS
-from app.game.bots import phrases
+from app.game.bots import chat_writer, phrases
 from app.game.bots.memory import Evidence
 from app.game.game_room import ROUND_SECONDS
-from app.game.runtime import GameRoomError
+from app.game.runtime import ChatEntry, GameRoomError
 
 if TYPE_CHECKING:
     from app.game.bots.manager import BotManager
@@ -35,6 +41,12 @@ _FIRST_LINE_SEC: Final[tuple[float, float]] = (1.8, 14.0)
 _ANSWER_DELAY_SEC: Final[tuple[float, float]] = (2.5, 6.0)
 _VOTE_SEC: Final[tuple[float, float]] = (20.0, 38.0)
 _READ_INTERVAL_SEC: Final[float] = 0.4
+
+# Only with a language model:
+_DRAFT_LEAD_SEC: Final[float] = 1.0  # decide this long before the line is due
+_DRAFT_PATIENCE_SEC: Final[float] = 2.0  # and wait at most this long after that
+_LAST_CALL_SEC: Final[float] = MEETING_DURATION_SECONDS - 0.3  # no waiting beyond this
+_BANTER_DELAY_SEC: Final[tuple[float, float]] = (2.0, 4.5)
 
 ACCUSE_WEAK: Final[float] = 0.4
 ACCUSE_STRONG: Final[float] = 1.1
@@ -233,6 +245,17 @@ def render(template: str, **values: str) -> str:
 
 
 @dataclass
+class Draft:
+    """A line that is decided but not said yet."""
+
+    order: chat_writer.Order
+    due: float
+    answer: concurrent.futures.Future[str | None] | None
+    fixed: str = ""
+    """A ready reply to a human, where the model is not asked at all."""
+
+
+@dataclass
 class TalkState:
     first_at: float
     vote_at: float
@@ -252,6 +275,12 @@ class TalkState:
     announced: str | None = None
     """The vote this bot has told everybody about. Then that is the vote."""
     voted_for: str | None = None  # "" is a skip
+    # Only with a language model:
+    started_seq: int = 0  # last chat line before this meeting
+    draft: Draft | None = None
+    banter_at: float | None = None
+    banter_to: tuple[str, str] = ("", "")  # (name, text)
+    bantered: bool = False
 
 
 def begin(m: BotManager, bot: BotState) -> None:
@@ -263,6 +292,7 @@ def begin(m: BotManager, bot: BotState) -> None:
         first_at=rng.uniform(*_FIRST_LINE_SEC) * (0.8 if bot.reported_now else 1.0),
         vote_at=rng.uniform(*_VOTE_SEC),
         read_seq=history[-1].seq if history else 0,
+        started_seq=history[-1].seq if history else 0,
     )
     if rng.random() > bot.persona.talkative and not bot.reported_now:
         bot.talk.first_at = MEETING_DURATION_SECONDS  # stays silent unless addressed
@@ -308,15 +338,39 @@ def tick(m: BotManager, bot: BotState, clock: float, dt: float) -> None:
     if talk.read_in <= 0:
         talk.read_in = _READ_INTERVAL_SEC
         _listen(m, bot, clock)
-    if clock >= m.next_line_at and talk.lines < MAX_LINES_PER_MEETING:
-        if talk.answer_at is not None and clock >= talk.answer_at:
-            talk.answer_at = None
-            _say(m, bot, _answer(m, bot), clock)
-        elif talk.lines == 0 and clock >= talk.first_at:
-            talk.first_at = MEETING_DURATION_SECONDS
-            _say(m, bot, opening_line(m, bot), clock)
-    if talk.voted_for is None and clock >= talk.vote_at:
+    writer = m.chat_writer
+    if writer is not None and _somebody_drafts(m):
+        if talk.draft is not None:
+            _finish_draft(m, bot, clock)
+    elif writer is None or clock + _DRAFT_LEAD_SEC < MEETING_DURATION_SECONDS:
+        # Decide a little early if a model gets to rephrase it. Not in the last
+        # second: the line would be lost, and ``first_at`` at the very end means
+        # that a bot stays silent.
+        ahead = clock + _DRAFT_LEAD_SEC if writer is not None and writer.available() else clock
+        if ahead >= m.next_line_at:
+            _speak_if_due(m, bot, clock, ahead)
+    # Not between deciding and saying: the last vote ends the meeting.
+    if talk.voted_for is None and clock >= talk.vote_at and talk.draft is None:
         _vote(m, bot)
+
+
+def _speak_if_due(m: BotManager, bot: BotState, clock: float, ahead: float) -> None:
+    talk = bot.talk
+    assert talk is not None
+    if talk.lines < MAX_LINES_PER_MEETING:
+        if talk.answer_at is not None and ahead >= talk.answer_at:
+            due, talk.answer_at = talk.answer_at, None
+            _say(m, bot, _answer(m, bot), clock, due)
+            return
+        if talk.lines == 0 and ahead >= talk.first_at:
+            due, talk.first_at = talk.first_at, MEETING_DURATION_SECONDS
+            _say(m, bot, opening_line(m, bot), clock, due)
+            return
+        if talk.answer_at is not None:
+            return  # its own answer goes first
+    if talk.banter_at is not None and ahead >= talk.banter_at:
+        due, talk.banter_at = talk.banter_at, None
+        _banter(m, bot, clock, due)
 
 
 def ghost_line(m: BotManager, bot: BotState) -> str:
@@ -327,15 +381,148 @@ def ghost_line(m: BotManager, bot: BotState) -> str:
     return m.pick(phrases.GHOST_IDLE)
 
 
-def _say(m: BotManager, bot: BotState, text: str | None, clock: float) -> None:
+def _say(m: BotManager, bot: BotState, text: str | None, clock: float, due: float) -> None:
     if not text or bot.talk is None:
         return
+    due = max(due, m.next_line_at, clock)  # another draft may have taken its turn first
+    if m.chat_writer is not None:
+        order = _order(m, bot, intent=text)
+        answer = m.chat_writer.submit(order)
+        if answer is not None or clock < due:
+            bot.talk.draft = Draft(order, due, answer)
+            return
+    if _post(m, bot, text, clock):
+        bot.talk.lines += 1
+
+
+def _post(m: BotManager, bot: BotState, text: str, clock: float) -> bool:
     try:
         m.room.post_chat(bot.player_id, text)
     except GameRoomError:
-        return
-    bot.talk.lines += 1
+        return False
     m.next_line_at = clock + _MIN_GAP_SEC + m.rng.uniform(0.0, 1.2)
+    return True
+
+
+# --- with a language model ------------------------------------------------------------
+
+
+def _somebody_drafts(m: BotManager) -> bool:
+    """One line at a time per room, so each one can react to the one before."""
+    return any(b.talk is not None and b.talk.draft is not None for b in m.bots())
+
+
+def _finish_draft(m: BotManager, bot: BotState, clock: float) -> None:
+    talk = bot.talk
+    assert talk is not None and talk.draft is not None
+    draft = talk.draft
+    if clock < draft.due:
+        return
+    raw = None
+    if draft.answer is not None:
+        if draft.answer.done():
+            raw = None if draft.answer.cancelled() else draft.answer.result()
+        elif clock < min(draft.due + _DRAFT_PATIENCE_SEC, _LAST_CALL_SEC):
+            return
+    drop_draft(bot)
+    order = draft.order
+    text = chat_writer.accept(raw, order) or order.intent or draft.fixed
+    if text and _post(m, bot, text, clock) and order.intent:
+        talk.lines += 1
+
+
+def drop_draft(bot: BotState) -> None:
+    if bot.talk is None or bot.talk.draft is None:
+        return
+    if bot.talk.draft.answer is not None:
+        bot.talk.draft.answer.cancel()
+    bot.talk.draft = None
+
+
+def _banter(m: BotManager, bot: BotState, clock: float, due: float) -> None:
+    """Without a model there is nothing to say here, so no template either."""
+    talk = bot.talk
+    assert talk is not None
+    if m.chat_writer is None:
+        return
+    order = _order(m, bot, reply_to=talk.banter_to)
+    due = max(due, m.next_line_at, clock)
+    topic = chat_writer.touchy_topic(order)
+    if topic:
+        # A "yes" would be a confession, a lie about being human or a withdrawn
+        # alibi, and no check of the answer alone could tell.
+        stands_by_it = any(c.kind == "place" for line in order.own_lines for c in order.read(line))
+        if m.chat_writer.available() and (topic != "place" or stands_by_it):
+            talk.bantered = True
+            talk.draft = Draft(order, due, None, fixed=m.pick(phrases.TOUCHY[topic]))
+        return
+    answer = m.chat_writer.submit(order)
+    if answer is not None:
+        talk.bantered = True
+        talk.draft = Draft(order, due, answer)
+
+
+def _notice_small_talk(
+    m: BotManager, bot: BotState, entry: ChatEntry, claims: list[Claim], clock: float
+) -> None:
+    """A human talks to this bot. If the game logic has no line for that, plan a
+    reply. Bots do not get one, two of them could go on forever."""
+    talk = bot.talk
+    assert talk is not None
+    if m.chat_writer is None or entry.is_bot or talk.bantered:
+        return
+    _, mentioned = _mark_names(entry.text.casefold(), bot.senses.names())
+    if bot.player_id not in mentioned:
+        return
+    spoken = talk.lines + (talk.draft is not None and talk.draft.order.intent != "")
+    answers = any(c.target_id == bot.player_id and c.kind in ("accuse", "asked") for c in claims)
+    if answers and spoken < MAX_LINES_PER_MEETING:
+        return
+    talk.banter_to = (entry.name, entry.text)
+    if talk.banter_at is None:
+        talk.banter_at = clock + m.rng.uniform(*_BANTER_DELAY_SEC)
+
+
+def _order(
+    m: BotManager, bot: BotState, *, intent: str = "", reply_to: tuple[str, str] | None = None
+) -> chat_writer.Order:
+    """What the model gets to know: only what everybody in the meeting knows,
+    plus the line itself. No team, no role, no memory of the bot."""
+    room, me = m.room, bot.player_id
+    assert bot.talk is not None
+    names, titles = bot.senses.names(), m.room_titles
+    dead = [pid for pid in room.players if not room.is_known_alive(pid)]
+    lines = [
+        e
+        for e in room.social.chat_history_for(me)
+        if e.seq > bot.talk.started_seq and not e.is_ghost
+    ]
+    return chat_writer.Order(
+        speaker=names[me],
+        voice=m.voice_of(me),
+        situation=_situation(m),
+        chat=tuple((e.name, e.text) for e in lines[-chat_writer.CHAT_LINES :]),
+        own_lines=tuple(e.text for e in lines if e.player_id == me),
+        names=names,
+        room_titles=tuple(titles.values()),
+        read=lambda text: read_claims(text, me, names, titles, dead),
+        intent=intent,
+        reply_to=reply_to,
+    )
+
+
+def _situation(m: BotManager) -> str:
+    context = m.room.meeting_context
+    caller = context.reporter_name if context is not None else ""
+    body = context.body if context is not None else None
+    if body is None:
+        return f"Keine Leiche. {caller or 'Jemand'} hat ein Notfall-Meeting einberufen."
+    # Outside a room the label is not a room title.
+    place = in_room(body.room) if m.room_id_by_title(body.room) else "auf dem Flur"
+    return (
+        f"{body.victim_name} wurde ausgeschaltet und {place} gefunden. "
+        f"Gemeldet von {caller or 'jemandem'}."
+    )
 
 
 def _listen(m: BotManager, bot: BotState, clock: float) -> None:
@@ -350,6 +537,7 @@ def _listen(m: BotManager, bot: BotState, clock: float) -> None:
         if entry.player_id == bot.player_id or entry.is_ghost:
             continue
         claims = read_claims(entry.text, entry.player_id, senses.names(), m.room_titles, dead)
+        _notice_small_talk(m, bot, entry, claims, clock)
         for claim in claims:
             if claim.kind == "roll_call":
                 if talk.lines == 0:

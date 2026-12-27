@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from pydantic_core import to_json
 
+from app.game.bots import chat_writer
 from app.game.bots.navigation import nav_for
 from app.game.controllers.social import clean_text
 from app.game.game_map import (
@@ -127,6 +128,8 @@ class GameRegistry:
     def __init__(self) -> None:
         self._rooms: dict[str, GameRoom] = {}
         self._opened_by: weakref.WeakKeyDictionary[GameRoom, str] = weakref.WeakKeyDictionary()
+        # One for all rooms, its limits count for the whole server.
+        self.chat_writer = chat_writer.from_env()
 
     def ensure_can_open(self, address: str) -> None:
         """Raises if one more room is too much, for everybody or for one address."""
@@ -160,6 +163,7 @@ class GameRegistry:
             from app.game.llm import get_default_client
 
             room._bots.set_llm(get_default_client())
+            room._bots.set_chat_writer(self.chat_writer)
             self._rooms[code] = room
         return room
 
@@ -448,6 +452,8 @@ async def lifespan(app: FastAPI):
             await task
         except asyncio.CancelledError:
             pass
+        if registry.chat_writer is not None:
+            registry.chat_writer.close()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -631,6 +637,7 @@ def _attach(ws: WebSocket, room: GameRoom, player: Player) -> Session:
         player_id=player.id,
         is_host=player.is_host,
         rejoin_token=player.rejoin_token,
+        bot_chat_model=room._bots.chat_writer is not None,
     )
     manager.send(ws, encode("room_joined", msg, _json_of_map(room.map)))
     return session

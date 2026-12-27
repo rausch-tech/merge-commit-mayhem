@@ -164,7 +164,8 @@ app/
     │   ├── phrases.py      deutsche Textvorlagen
     │   ├── navigation.py   Laufraster mit Möbeln, gecachte Distanzfelder
     │   ├── state.py        Ziel, Timer und Temperament pro Bot
-    │   └── decision.py     LLM schlägt die nächste Aufgabe vor (nur Release)
+    │   ├── decision.py     LLM schlägt die nächste Aufgabe vor (nur Release)
+    │   └── chat_writer.py  LLM formuliert die Meeting-Sätze, Prüfung und Grenzen
     ├── llm.py              LLMClient Protocol + AnthropicClient + LocalOpenAIClient
     ├── kinds_registry.py   maps/kinds.json single source of truth + /api/kinds
     ├── metrics_export.py + metrics_aggregate.py  per-day JSONL + /api/metrics

@@ -369,6 +369,8 @@ class RoomJoinedMsg(BaseModel):
     is_host: bool
     # The only message that ever carries it, and only to its owner.
     rejoin_token: str
+    # A language model reads the meeting chat, so that bots can answer.
+    bot_chat_model: bool = False
     # plus "map", see encode()
 
 

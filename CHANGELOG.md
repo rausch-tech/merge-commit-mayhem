@@ -27,6 +27,7 @@ Live auf `https://prod-is-lava.dev` seit dem 26. Dezember 2026.
 - **Sicht:** Jeder sieht nur, was in seinem Umkreis liegt und nicht hinter einer Wand. Der Server filtert pro Empfänger, neue Liste `roster` für Namen und öffentlich bekannten Status
 - **Kernschmelze** (`prod_meltdown`): 60 s Countdown, zwei Hotfix-Punkte gleichzeitig halten, Raum für Raum läuft Lava ins Büro
 - **Bots für beide Teams:** Release-Bots reparieren und melden, Chaos-Bots täuschen, sabotieren und schalten aus. Sie merken sich, wen sie wo gesehen haben, schreiben im Meeting und stimmen danach ab
+- **Bots reden mit Charakter:** Auf Wunsch formuliert ein kleines Sprachmodell die Meeting-Sätze der Bots (`BOT_CHAT_*`). Jeder schreibt auf seine Art, geht auf den Chat ein und antwortet auch mal auf Geplauder. Was sie behaupten und wählen, entscheidet weiter die Spiellogik, sonst gilt die Vorlage. Die Clients weisen darauf hin (`room_joined.botChatModel`)
 - **Chaos-Agenten kennen sich:** `private_state.chaosMates`, sichtbar auf Rollenkarte, in der Abstimmung und am Namensschild
 - **Chat** in Lobby, Meeting, unter Geistern und nach der Runde, dazu sechs Emotes
 - **Solo-Schnellstart** und Einladungslink mit `?room=CODE`

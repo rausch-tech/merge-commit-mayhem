@@ -394,9 +394,19 @@ enthalten sie sich.
 
 **LLM ist optional.** Mit Anthropic Claude Haiku oder einem lokalen
 OpenAI-kompatiblen Modell (z. B. Ollama) schlägt das LLM Release-Bots alle 5 s
-den nächsten Task vor. Alles andere entscheiden sie immer selbst, auch die
-Meeting-Sätze sind Vorlagen. Der Call läuft im Thread-Pool und hält den Tick nie
-auf.
+den nächsten Task vor. Alles andere entscheiden sie immer selbst. Der Call läuft
+im Thread-Pool und hält den Tick nie auf.
+
+**Die Meeting-Sätze** sind Vorlagen. Ist ein Sprachmodell dafür eingerichtet
+(`BOT_CHAT_*`, siehe [`DEV.md`](DEV.md)), formuliert es sie um: Jeder Bot bekommt
+eine eigene Art zu schreiben und geht auf das ein, was gerade im Chat steht. Wann
+ein Bot spricht, was er behauptet und wen er wählt, entscheidet weiter die
+Spiellogik. Behauptet der neue Satz etwas anderes als die Vorlage, nennt er neue
+Namen, Räume oder Zeiten oder klingt er nach Geständnis, gilt die Vorlage. Wer
+einen Bot anspricht, der eigentlich nichts mehr zu sagen hat, bekommt einmal pro
+Meeting trotzdem eine kurze Antwort. Fragen nach Schuld, Alibi oder danach, ob da
+ein Mensch schreibt, beantwortet nie das Modell, sondern ein fester Satz. Das Modell kennt weder Rollen noch
+Teams. Beide Clients zeigen an, dass es den Meeting-Chat liest.
 
 ### Balance
 

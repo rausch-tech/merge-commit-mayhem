@@ -234,22 +234,32 @@ Pytest-Konventionen:
 
 Alles optional, das Spiel läuft ohne jede Umgebungsvariable.
 
-| Variable                      | Wirkung                                                                                |
-| ----------------------------- | -------------------------------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY`           | LLM für die Bots über die Anthropic-API                                                |
-| `ANTHROPIC_MODEL`             | anderes Modell als der Default in `app/game/llm.py`                                    |
-| `LLM_LOCAL_BASE_URL`          | OpenAI-kompatibler Endpunkt, nur zusammen mit `LLM_LOCAL_MODEL` und ohne Anthropic-Key |
-| `LLM_LOCAL_MODEL`             | Modellname für den lokalen Endpunkt                                                    |
-| `LLM_LOCAL_API_KEY`           | Key für den lokalen Endpunkt, falls nötig                                              |
-| `LLM_TIMEOUT_SEC`             | Timeout pro LLM-Aufruf                                                                 |
-| `MCM_METRICS_DIR`             | schreibt pro Runde eine JSONL-Zeile in dieses Verzeichnis, Auswertung: `/api/metrics`  |
-| `MCM_MAX_RUNNING_ROUNDS`      | so viele Runden laufen höchstens gleichzeitig, Standard 25                             |
-| `MCM_MAX_SOCKETS_PER_ADDRESS` | Verbindungen pro Client-Adresse, Standard 60                                           |
-| `MCM_MAX_ROOMS_PER_ADDRESS`   | offene Räume pro Client-Adresse, Standard 12                                           |
-| `MCM_EDITOR_SAVE`             | `1` erlaubt Speichern aus dem Editor auf den Server. Nur lokal, nie öffentlich setzen  |
+| Variable                      | Wirkung                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`           | LLM für die Bots über die Anthropic-API                                                            |
+| `ANTHROPIC_MODEL`             | anderes Modell als der Default in `app/game/llm.py`                                                |
+| `LLM_LOCAL_BASE_URL`          | OpenAI-kompatibler Endpunkt, nur zusammen mit `LLM_LOCAL_MODEL` und ohne Anthropic-Key             |
+| `LLM_LOCAL_MODEL`             | Modellname für den lokalen Endpunkt                                                                |
+| `LLM_LOCAL_API_KEY`           | Key für den lokalen Endpunkt, falls nötig                                                          |
+| `LLM_TIMEOUT_SEC`             | Timeout pro LLM-Aufruf                                                                             |
+| `BOT_CHAT_BASE_URL`           | OpenAI-kompatibler Endpunkt für die Meeting-Sätze der Bots, nur mit `BOT_CHAT_MODEL`               |
+| `BOT_CHAT_MODEL`              | Modellname dafür                                                                                   |
+| `BOT_CHAT_API_KEY`            | Key dafür, falls nötig                                                                             |
+| `BOT_CHAT_EXTRA_BODY`         | JSON-Objekt, das in jede Anfrage kommt, z. B. `{"chat_template_kwargs":{"enable_thinking":false}}` |
+| `MCM_METRICS_DIR`             | schreibt pro Runde eine JSONL-Zeile in dieses Verzeichnis, Auswertung: `/api/metrics`              |
+| `MCM_MAX_RUNNING_ROUNDS`      | so viele Runden laufen höchstens gleichzeitig, Standard 25                                         |
+| `MCM_MAX_SOCKETS_PER_ADDRESS` | Verbindungen pro Client-Adresse, Standard 60                                                       |
+| `MCM_MAX_ROOMS_PER_ADDRESS`   | offene Räume pro Client-Adresse, Standard 12                                                       |
+| `MCM_EDITOR_SAVE`             | `1` erlaubt Speichern aus dem Editor auf den Server. Nur lokal, nie öffentlich setzen              |
 
-Keys gehören in die Umgebung, nie ins Repo oder ins Image. Der LLM-Anschluss betrifft nur die Aufgabenwahl der Bots.
-Ohne ihn oder bei Fehlern entscheidet die Heuristik.
+Keys gehören in die Umgebung, nie ins Repo oder ins Image. `ANTHROPIC_*` und `LLM_*` betreffen nur die Aufgabenwahl der Bots.
+Ohne sie oder bei Fehlern entscheidet die Heuristik.
+
+`BOT_CHAT_*` ist davon unabhängig (`app/game/bots/chat_writer.py`): Ein kleines, schnelles Modell formuliert die Sätze
+der Bots im Meeting. Es bekommt die Chatzeilen des laufenden Meetings samt Namen, nie Rollen oder Teams, und die Clients
+zeigen dann einen Hinweis an. Eine Antwort muss in etwa 3 s da sein und dasselbe behaupten wie die Vorlage, sonst
+schreibt der Bot die Vorlage. Grenzen für den ganzen Server: 3 Anfragen gleichzeitig, 40 pro Minute, nach 3 Fehlern in
+Folge 60 s Pause.
 
 ---
 

@@ -27,8 +27,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 import urllib.error
 import urllib.request
+from collections.abc import Mapping
+from http.client import HTTPResponse
 from typing import Final, Protocol, runtime_checkable
 
 logger = logging.getLogger(__name__)
@@ -127,10 +130,12 @@ class LocalOpenAIClient:
         model: str,
         api_key: str | None = None,
         timeout_sec: float = DEFAULT_TIMEOUT_SEC,
+        extra_body: Mapping[str, object] | None = None,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._model = model
         self._api_key = api_key
+        self._extra_body = dict(extra_body or {})
         self._timeout_sec = timeout_sec
 
     def complete(
@@ -147,6 +152,7 @@ class LocalOpenAIClient:
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
+            **self._extra_body,
         }
         headers = {"content-type": "application/json"}
         if self._api_key:
@@ -157,14 +163,26 @@ class LocalOpenAIClient:
             headers=headers,
             method="POST",
         )
+        deadline = time.monotonic() + self._timeout_sec
         try:
             with urllib.request.urlopen(req, timeout=self._timeout_sec) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
+                payload = json.loads(_read_until(resp, deadline).decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             logger.warning("local llm completion failed: %s", exc)
             return None
 
         return _extract_openai_text(payload)
+
+
+def _read_until(resp: HTTPResponse, deadline: float) -> bytes:
+    """The whole body, or ``TimeoutError``. The timeout of urllib only limits
+    each read from the socket, so a server that trickles could take forever."""
+    chunks: list[bytes] = []
+    while chunk := resp.read1(65536):
+        chunks.append(chunk)
+        if time.monotonic() > deadline:
+            raise TimeoutError("response took too long")
+    return b"".join(chunks)
 
 
 def _extract_anthropic_text(payload: object) -> str | None:

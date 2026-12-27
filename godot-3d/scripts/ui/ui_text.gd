@@ -52,6 +52,8 @@ const EMOTES: Array[Dictionary] = [
 	{"id": "help", "label": "Hilfe"},
 ]
 
+const BOT_CHAT_MODEL: String = "Mit Bots im Raum: Der Meeting-Chat wird von einem Sprachmodell gelesen, damit sie antworten können. Bitte nichts Privates schreiben."
+
 const QUICK_PHRASES: Array[String] = [
 	"Wo?", "Ich war beim Task.", "Wer war allein?", "Verdächtig.", "Ich war's nicht!", "Lieber skippen.",
 ]

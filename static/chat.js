@@ -21,6 +21,7 @@ export class ChatPanel {
     this.form = rootEl.querySelector("#chat-form");
     this.input = rootEl.querySelector("#chat-input");
     this.sendBtn = rootEl.querySelector("#chat-send");
+    this.modelNote = rootEl.querySelector("#chat-model-note");
     this._slot = undefined;
     this._lastSeq = 0;
     this.form.addEventListener("submit", (e) => {
@@ -63,6 +64,11 @@ export class ChatPanel {
     this.root.classList.toggle("chat-ghost", ghost);
     this.input.placeholder = ghost ? "Nur Geister lesen mit" : "Nachricht schreiben";
     this._scroll();
+  }
+
+  /** Tell players that a language model reads the meeting chat. */
+  setModelNote(on) {
+    this.modelNote.classList.toggle("hidden", !on);
   }
 
   focus() {

@@ -47,6 +47,7 @@ func _run() -> void:
 	_only_news_from_others_rings()
 	_a_kept_seat_must_be_complete()
 	await _the_lobby_shows_who_is_offline()
+	await _a_model_in_the_chat_is_announced()
 	await _the_verdict_is_a_pause()
 	_a_known_role_is_not_shown_again()
 	_a_vote_makes_one_sound()
@@ -451,6 +452,27 @@ func _the_lobby_shows_who_is_offline() -> void:
 	var notes: Array = lobby._grid.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
 	_check(notes.count("offline") == 1, "one card says offline, got %s" % [notes])
 	lobby.free()
+
+
+func _a_model_in_the_chat_is_announced() -> void:
+	var lobby: LobbyScreen = LobbyScreen.new()
+	root.add_child(lobby)
+	await process_frame
+	var note: Label = lobby._model_note
+	_check(not note.visible, "no note without a model")
+	lobby.show_model_note(true)
+	_check(note.visible and "Sprachmodell" in note.text, "the lobby says that a model reads the chat")
+	lobby.free()
+	# A solo round never shows the lobby.
+	var hud: CanvasLayer = (load("res://scenes/hud.tscn") as PackedScene).instantiate() as CanvasLayer
+	root.add_child(hud)
+	var chat: ChatPanel = hud.get("_meeting")._chat
+	hud.get("_meeting").open(true)
+	_check(not "Sprachmodell" in chat._log.get_parsed_text(), "no notice without a model")
+	hud.call("set_bot_chat_model", true)
+	hud.get("_meeting").open(true)
+	_check("Sprachmodell" in chat._log.get_parsed_text(), "the meeting says it too")
+	hud.free()
 
 
 # -- verdict -----------------------------------------------------------------
