@@ -201,6 +201,7 @@ func _build_hud() -> void:
 		if _hud.has_signal(sig):
 			_hud.connect(sig, wiring[sig])
 	_hud_call("set_player_id", [player_id])
+	_hud_call("set_bot_chat_model", [bool(ws_client.last_payload("room_joined").get("botChatModel", false))])
 	_hud_call("set_map_name", [str(map_data.get("name", "?"))])
 	_hud_call("set_map_data", [map_data])
 

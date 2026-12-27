@@ -120,6 +120,10 @@ func show_error(code: String, message: String) -> void:
 
 # -- identity ----------------------------------------------------------------
 
+func set_bot_chat_model(active: bool) -> void:
+	_meeting.bot_chat_model = active
+
+
 func set_player_id(id: String) -> void:
 	_player_id = id
 	_play.player_id = id

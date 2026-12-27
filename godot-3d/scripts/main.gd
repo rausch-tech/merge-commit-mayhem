@@ -261,6 +261,7 @@ func _on_room_joined(payload: Dictionary) -> void:
 		return
 	_intent = Intent.NONE
 	_show_lobby()
+	_lobby.show_model_note(bool(payload.get("botChatModel", false)))
 
 
 func _on_lobby_state(payload: Dictionary) -> void:

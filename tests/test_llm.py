@@ -8,8 +8,11 @@ the correct concrete client without any HTTP at all.
 
 from __future__ import annotations
 
+import http.server
 import io
 import json
+import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -40,6 +43,9 @@ def _fake_urlopen(
 
         def read(self) -> bytes:
             return self._buf.read()
+
+        def read1(self, size: int = -1) -> bytes:
+            return self._buf.read(size)
 
         def __enter__(self) -> _FakeResp:
             return self
@@ -283,3 +289,34 @@ def test_default_client_invalid_timeout_falls_back(
 )
 def test_clients_satisfy_protocol(factory: Callable[[], object]) -> None:
     assert isinstance(factory(), llm.LLMClient)
+
+
+def test_a_trickling_server_is_cut_off() -> None:
+    """The timeout of urllib is per read. Real sockets here, a fake would hide it."""
+
+    class _Trickle(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+            try:
+                for _ in range(100):
+                    self.wfile.write(b" ")
+                    time.sleep(0.05)
+            except OSError:
+                pass  # the client hung up
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Trickle)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        client = llm.LocalOpenAIClient(
+            base_url=f"http://127.0.0.1:{server.server_port}/v1", model="m", timeout_sec=0.3
+        )
+        started = time.monotonic()
+        assert client.complete(system="s", user="u") is None
+        assert time.monotonic() - started < 2.0
+    finally:
+        server.shutdown()
+        server.server_close()

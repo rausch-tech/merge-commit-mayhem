@@ -136,6 +136,25 @@ describe("a connection that is over for good", () => {
   });
 });
 
+describe("language model in the chat", () => {
+  it("is announced next to the chat, in the lobby and in the meeting", () => {
+    last().receive("room_joined", { roomCode: "ABCD", playerId: "me", isHost: true });
+    expect(hidden("chat-model-note")).toBe(true);
+    last().receive("room_joined", {
+      roomCode: "ABCD",
+      playerId: "me",
+      isHost: true,
+      botChatModel: true,
+    });
+    expect(hidden("chat-model-note")).toBe(false);
+    expect($("chat-model-note").textContent).toContain("Sprachmodell");
+    expect($("chat-model-note").closest('[data-chat-slot="lobby"]')).not.toBeNull();
+    last().receive("game_state", gameState("meeting", { meeting: { remainingSeconds: 50 } }));
+    expect($("chat-model-note").closest('[data-chat-slot="meeting"]')).not.toBeNull();
+    expect(hidden("chat-model-note")).toBe(false);
+  });
+});
+
 describe("lobby", () => {
   it("marks who is offline and keeps the map when a frame has none", () => {
     const players = [player("me"), player("Bo", { isConnected: false })];

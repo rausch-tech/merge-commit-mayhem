@@ -250,6 +250,7 @@ ws.on("room_joined", (payload) => {
   renderer.setOwnPlayerId(payload.playerId);
   setMap(payload.map || null);
   lobby.onJoined(payload);
+  chat.setModelNote(!!payload.botChatModel);
   chat.place("lobby", false);
   refreshMenu();
 });

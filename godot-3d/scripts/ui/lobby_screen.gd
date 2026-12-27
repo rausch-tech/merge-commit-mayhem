@@ -43,6 +43,7 @@ var _role_hint: Label
 var _start: Button
 var _status: Label
 var _chat: ChatPanel
+var _model_note: Label
 var _side: VBoxContainer
 var _margin: MarginContainer
 var _header: HBoxContainer
@@ -99,6 +100,9 @@ func _build_team() -> Control:
 	_grid.add_theme_constant_override("h_separation", 10)
 	_grid.add_theme_constant_override("v_separation", 10)
 	column.add_child(UiKit.scroll(_grid))
+	_model_note = UiKit.text(UiText.BOT_CHAT_MODEL, UiTheme.SMALL, UiTheme.MIST)
+	_model_note.visible = false
+	column.add_child(_model_note)
 	return card
 
 
@@ -213,6 +217,11 @@ func _layout() -> void:
 func set_room(code: String) -> void:
 	_room_code = code
 	_code_button.text = code
+
+
+# Players must know that a language model reads the meeting chat.
+func show_model_note(shown: bool) -> void:
+	_model_note.visible = shown
 
 
 func show_status(message: String, is_error: bool = false) -> void:

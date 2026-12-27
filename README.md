@@ -54,14 +54,14 @@ scripts/godot-check.sh # prüft, ob alle GDScripts laden
 
 ## Stack
 
-| Layer         | Tech                                                   |
-| ------------- | ------------------------------------------------------ |
-| Backend       | Python 3.12, FastAPI, Pydantic v2, asyncio, WebSockets |
-| 3D-Client     | Godot 4.6, GDScript, WebGL 2, KayKit-Assets (CC0)      |
-| 2D-Client     | Vanilla JS + Canvas                                    |
-| Maps + Assets | JSON + GLTF, alle als Daten im Repo                    |
-| Bots          | Heuristik, optional mit LLM für die Aufgabenwahl       |
-| Deploy        | Docker-Image, gebaut und getestet mit GitHub Actions   |
+| Layer         | Tech                                                           |
+| ------------- | -------------------------------------------------------------- |
+| Backend       | Python 3.12, FastAPI, Pydantic v2, asyncio, WebSockets         |
+| 3D-Client     | Godot 4.6, GDScript, WebGL 2, KayKit-Assets (CC0)              |
+| 2D-Client     | Vanilla JS + Canvas                                            |
+| Maps + Assets | JSON + GLTF, alle als Daten im Repo                            |
+| Bots          | Heuristik, optional mit LLM für Aufgabenwahl und Meeting-Sätze |
+| Deploy        | Docker-Image, gebaut und getestet mit GitHub Actions           |
 
 ## Architektur (kurz)
 

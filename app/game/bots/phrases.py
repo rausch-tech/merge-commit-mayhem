@@ -244,6 +244,34 @@ NO_BODY: Final[tuple[str, ...]] = (
     "Wer hat eingeladen, und gibt es Kekse?",
 )
 
+# --- replies to humans, only with a language model (see chat_writer.touchy_topic) ------
+
+REPLY_GUILT: Final[tuple[str, ...]] = (
+    "Ich jedenfalls nicht.",
+    "Nein. Mehr gibt das Ticket nicht her.",
+    "Nein, und das bleibt auch nach dem dritten Nachfragen so.",
+    "Ich war's nicht. Weitersuchen.",
+)
+
+REPLY_WHAT: Final[tuple[str, ...]] = (
+    "Das gehört nicht auf die Agenda. Zurück zum Thema.",
+    "Dafür gibt es hier kein Ticket. Nächster Punkt.",
+    "Falsches Meeting für die Frage.",
+    "Out of Scope. Wir haben hier gerade andere Probleme.",
+)
+
+REPLY_PLACE: Final[tuple[str, ...]] = (
+    "Steht weiter oben im Chat. Dabei bleibe ich.",
+    "Meine Aussage steht oben, daran ändert sich nichts.",
+    "Dazu habe ich schon was geschrieben, und das gilt noch.",
+)
+
+TOUCHY: Final[dict[str, tuple[str, ...]]] = {
+    "guilt": REPLY_GUILT,
+    "what": REPLY_WHAT,
+    "place": REPLY_PLACE,
+}
+
 GHOST_KILLER: Final[tuple[str, ...]] = (
     "Unter uns Geistern: {x} war's. Ich stand direkt daneben, kurz.",
     "Für die Akten im Jenseits: {x}. Und ich hatte gerade erst committet.",

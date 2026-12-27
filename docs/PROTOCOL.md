@@ -527,12 +527,15 @@ nur `BotManager.tick` setzt sein `input_state` statt eines WS-Clients.
     "playerId": "abc1234567890def",
     "rejoinToken": "Zk3v...", // geheim, bleibt für diesen Platz gleich
     "isHost": true,
+    "botChatModel": false, // true: ein Sprachmodell liest den Meeting-Chat
     "map": {
       /* GameMap, siehe docs/maps.md */
     },
   },
 }
 ```
+
+`botChatModel` ist `true`, wenn der Server ein Sprachmodell für die Meeting-Sätze der Bots nutzt. Das Modell liest dann den Meeting-Chat. Der Client muss das anzeigen, am besten dauerhaft in der Lobby. Weil eine Solo-Runde die Lobby überspringt, zeigen es beide Clients auch im Meeting.
 
 `rejoinToken` steht in keiner anderen Nachricht und geht nur an diesen Client. Er legt ihn neben der `playerId` ab, zeigt ihn nie an und schickt ihn nur mit `rejoin` zurück.
 
