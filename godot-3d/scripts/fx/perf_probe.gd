@@ -5,7 +5,7 @@ extends Node
 # render statistics when MCM_PERF is set.
 
 const WINDOW: float = 4.0
-const BAD_MS: float = 24.0        # below ~42 fps
+const BAD_MS: float = 21.0        # below ~48 fps
 const WARMUP: float = 6.0
 
 var _elapsed: float = 0.0

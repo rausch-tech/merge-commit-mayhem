@@ -14,6 +14,7 @@ Live auf `https://prod-is-lava.dev` seit dem 26. Dezember 2026.
 #### Fixed
 
 - **3D-Client:** Beim Laufen stockte die eigene Figur, sobald ein Serverpaket ein paar Millisekunden zu spät kam. Sie läuft jetzt sofort los, der Server bestätigt jede Eingabe, und der Client rechnet in denselben Schritten weiter, Mitspieler bekommen einen Puffer passend zur Leitung
+- **3D-Client auf Laptops:** Auf einem 3840er Bildschirm mit integrierter Grafik lief das Spiel nur mit 15 bis 20 Bildern pro Sekunde. Die Leinwand im Browser hat jetzt eine Obergrenze je Qualitätsstufe, die Oberfläche wird zwischengespeichert und die Namensschilder kommen aus einer Textur. Schwache Grafik startet auf Mittel
 - **Pipeline:** Der Deploy-Aufruf an Coolify nutzt POST
 
 #### Added

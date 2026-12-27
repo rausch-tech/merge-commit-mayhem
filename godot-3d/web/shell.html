@@ -310,6 +310,34 @@ const glQueue = (function () {
 	};
 }());
 </script>
+<script>
+// The engine makes the canvas as large as the window times devicePixelRatio. On
+// a dense laptop screen that is more than its graphics can fill, so the ratio
+// it gets to see has a limit. scripts/fx/quality.gd sets the pixels.
+const mcmScreen = (function () {
+	const screen = { pixels: 1500000, weak: false };
+	const own = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+	if (own && own.get && own.configurable) {
+		Object.defineProperty(window, 'devicePixelRatio', {
+			configurable: true,
+			get() {
+				const real = own.get.call(window) || 1;
+				const area = window.innerWidth * window.innerHeight;
+				return area > 0 ? Math.min(real, Math.max(0.5, Math.sqrt(screen.pixels / area))) : real;
+			},
+		});
+	}
+	const gl = document.createElement('canvas').getContext('webgl2');
+	if (gl) {
+		const info = gl.getExtension('WEBGL_debug_renderer_info');
+		const card = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+		screen.weak = /Intel|Mali|Adreno|PowerVR|Radeon\(TM\) Graphics|Vega \d|SwiftShader|llvmpipe|Basic Render/i.test(card) && !/Arc\(TM\) [AB]\d/i.test(card);
+		const lose = gl.getExtension('WEBGL_lose_context');
+		if (lose) lose.loseContext();
+	}
+	return screen;
+}());
+</script>
 <script src="$GODOT_URL"></script>
 <script>
 const GODOT_CONFIG = $GODOT_CONFIG;

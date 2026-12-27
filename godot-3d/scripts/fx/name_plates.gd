@@ -24,16 +24,12 @@ const SLOTS: Array[Vector2] = [
 var mates: Dictionary = {}
 
 var _font: Font
-var _pill: StyleBoxFlat
-var _tag: StyleBoxFlat
 var _state: Dictionary = {}       # player id -> {slot, off, name, name_w}
 var _wait: float = 0.0
 var _items: Array[Dictionary] = []
 
 func _init(font: Font) -> void:
 	_font = font
-	_pill = WorldOverlayView.box(BG, 9)
-	_tag = WorldOverlayView.box(Color("35507a"), 4)
 
 # obstacles: screen rects that plates should leave free (key hint, body tags).
 func update(players: PlayerSync, camera: Camera3D, view: Vector2, obstacles: Array[Rect2], delta: float) -> void:
@@ -126,59 +122,59 @@ static func _shared(a: Rect2, b: Rect2) -> float:
 static func _face(it: Dictionary) -> Rect2:
 	return Rect2(it.head.x - 19.0, it.head.y + 2.0, 38.0, 34.0)
 
-# Calls draw_top(character, anchor above the plate) for emotes.
+# Calls draw_top(character, anchor above the plate) for emotes. First all shapes
+# and then all texts: each change of texture is a draw call.
 func draw(ci: CanvasItem, t: float, draw_top: Callable) -> void:
 	for i in range(_items.size() - 1, -1, -1):
-		_draw_plate(ci, _items[i], t)
+		_draw_shapes(ci, _items[i], t)
+	for i in range(_items.size() - 1, -1, -1):
+		_draw_texts(ci, _items[i])
 	for i in range(_items.size() - 1, -1, -1):
 		var it: Dictionary = _items[i]
 		if (it.ch as Character).emote != "":
 			var r: Rect2 = _rect(it, it.s.off)
 			draw_top.call(it.ch, Vector2(r.get_center().x, r.position.y - 5.0))
 
-func _draw_plate(ci: CanvasItem, it: Dictionary, t: float) -> void:
+static func _alpha(ch: Character) -> float:
+	return ch.fade * (0.62 if not ch.is_alive else 1.0)
+
+func _draw_shapes(ci: CanvasItem, it: Dictionary, t: float) -> void:
 	var ch: Character = it.ch
-	var a: float = ch.fade * (0.62 if not ch.is_alive else 1.0)
+	var a: float = _alpha(ch)
 	var r: Rect2 = _rect(it, it.s.off)
 	var off: Vector2 = it.s.off
 	if off.length() > STEP * 0.8:
 		var from := Vector2(clampf(it.head.x, r.position.x + 9.0, r.end.x - 9.0), r.end.y if off.y <= STEP * 1.5 else r.position.y)
-		ci.draw_line(from, it.head + Vector2(0, 4.0), Color(ch.color, 0.75 * a), 1.6, true)
+		ci.draw_line(from, it.head + Vector2(0, 4.0), Color(ch.color, 0.75 * a), 1.6)
 	var mate: bool = mates.has(it.id)
-	_pill.bg_color = Color(BG_MATE if mate else BG, (BG_MATE.a if mate else BG.a) * a)
-	_pill.set_border_width_all(2 if ch.is_self or mate else 1)
-	_pill.border_color = Color(MATE if mate else ch.color, (0.95 if ch.is_self or mate else 0.55) * a)
-	ci.draw_style_box(_pill, r)
+	var bold: bool = ch.is_self or mate
+	PlateAtlas.pill(ci, PlateAtlas.DISC, r, Color(BG_MATE if mate else BG, (BG_MATE.a if mate else BG.a) * a))
+	PlateAtlas.pill(
+		ci, PlateAtlas.RING_BOLD if bold else PlateAtlas.RING_THIN, r, Color(MATE if mate else ch.color, (0.95 if bold else 0.55) * a))
 	var dot := Vector2(r.position.x + 11.0, r.get_center().y)
 	if ch.is_bot:
-		_bot_face(ci, dot, ch.color, a)
+		PlateAtlas.piece(ci, PlateAtlas.BOT, Rect2(dot - Vector2(7.0, 8.0), Vector2(14, 14)), Color(ch.color, a))
 	else:
-		ci.draw_circle(dot, 4.2, Color(ch.color, a), true, -1.0, true)
-	var x: float = r.position.x + 20.0
-	ci.draw_string(_font, Vector2(x, r.position.y + 15.8), ch.player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color(1, 1, 1, a))
-	x += it.s.name_w + 5.0
+		_disc(ci, dot, 4.2, Color(ch.color, a))
+	var x: float = r.position.x + 25.0 + it.s.name_w
 	if mate:
-		_flame(ci, Vector2(x + 6.0, r.get_center().y), a)
+		PlateAtlas.piece(ci, PlateAtlas.FLAME, Rect2(x - 2.0, r.get_center().y - 8.0, 16, 16), Color(1, 1, 1, a))
 		x += 17.0
+	it.tail = x
 	if not ch.is_online:
-		_tag.bg_color = Color(0.36, 0.20, 0.08, a)
-		ci.draw_style_box(_tag, Rect2(x, r.position.y + 4.5, 40.0, 12.5))
-		ci.draw_string(_font, Vector2(x + 4.5, r.position.y + 14.4), "offline", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.80, 0.55, a))
+		PlateAtlas.pill(ci, PlateAtlas.DISC, Rect2(x, r.position.y + 4.5, 40.0, 12.5), Color(0.36, 0.20, 0.08, a))
 	elif ch.busy and ch.is_alive:
 		for i in 3:
 			var k: float = 0.5 + 0.5 * sin(t * 7.0 - i * 0.9)
-			ci.draw_circle(Vector2(x + 4.0 + i * 6.5, r.get_center().y + 1.0 - k * 1.6), 2.1, Color(0.45, 0.82, 1.0, (0.4 + 0.6 * k) * a), true, -1.0, true)
+			_disc(ci, Vector2(x + 4.0 + i * 6.5, r.get_center().y + 1.0 - k * 1.6), 2.1, Color(0.45, 0.82, 1.0, (0.4 + 0.6 * k) * a))
 
-# Little robot head instead of a dot marks a bot.
-func _bot_face(ci: CanvasItem, c: Vector2, col: Color, a: float) -> void:
-	ci.draw_line(c + Vector2(0, -4), c + Vector2(0, -7), Color(col, a), 1.5, true)
-	_tag.bg_color = Color(col, a)
-	ci.draw_style_box(_tag, Rect2(c - Vector2(5.5, 4.0), Vector2(11, 9)))
-	for s in [-2.4, 2.4]:
-		ci.draw_circle(c + Vector2(s, 0.3), 1.4, Color(0.03, 0.04, 0.07, a), true, -1.0, true)
+func _draw_texts(ci: CanvasItem, it: Dictionary) -> void:
+	var ch: Character = it.ch
+	var a: float = _alpha(ch)
+	var at: Vector2 = _rect(it, it.s.off).position
+	ci.draw_string(_font, at + Vector2(20.0, 15.8), ch.player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, Color(1, 1, 1, a))
+	if not ch.is_online:
+		ci.draw_string(_font, Vector2(it.tail + 4.5, at.y + 14.4), "offline", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.80, 0.55, a))
 
-func _flame(ci: CanvasItem, c: Vector2, a: float) -> void:
-	ci.draw_colored_polygon(PackedVector2Array([
-		c + Vector2(0.5, -7.5), c + Vector2(4.8, -0.5), c + Vector2(4.4, 4.2), c + Vector2(0, 6.8),
-		c + Vector2(-4.4, 4.2), c + Vector2(-4.6, -1.0), c + Vector2(-2.0, -2.2)]), Color(MATE, a))
-	ci.draw_circle(c + Vector2(0, 3.0), 2.3, Color(1.0, 0.86, 0.42, a), true, -1.0, true)
+static func _disc(ci: CanvasItem, at: Vector2, r: float, tint: Color) -> void:
+	PlateAtlas.piece(ci, PlateAtlas.DISC, Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), tint)
