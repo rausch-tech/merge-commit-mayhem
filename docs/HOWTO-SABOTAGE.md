@@ -12,10 +12,10 @@ Add a `SabotageDefinition` to `SABOTAGE_DEFINITIONS`:
 
 ```python
 SabotageDefinition(
-    id="rubber_duck_panic",         # Wire-Identifier, snake_case
-    title="Rubber-Duck-Panic",      # Anzeigename im HUD
+    id="rubber_duck_panic",  # Wire-Identifier, snake_case
+    title="Rubber-Duck-Panic",  # Anzeigename im HUD
     cooldown_seconds=80.0,
-    incidents_increase=15,           # optional, +n Incidents on trigger
+    incidents_increase=15,  # optional, +n Incidents on trigger
     trigger_object_types=("dev_chair",),  # object-binding: an welchen MapObject-Typen triggerbar
     object_hint="Schreibtisch im Open Space",
 )

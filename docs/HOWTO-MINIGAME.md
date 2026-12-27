@@ -108,12 +108,14 @@ MINI_GAME_PLUGINS: dict[str, MiniGamePlugin] = {
 `app/game/tasks.py`: dem entsprechenden `TaskDefinition` das Feld `mini_game="diff_review"` geben:
 
 ```python
-TaskDefinition(
-    id="review_pr",
-    # ...
-    mini_game="diff_review",   # hier
-    category="code",
-),
+(
+    TaskDefinition(
+        id="review_pr",
+        # ...
+        mini_game="diff_review",  # hier
+        category="code",
+    ),
+)
 ```
 
 Sobald das Feld gesetzt ist, springt `apply_task_hold_start` automatisch in den Mini-Game-Pfad statt Hold-E zu starten.

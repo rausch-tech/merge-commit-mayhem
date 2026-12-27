@@ -22,13 +22,13 @@ DATA_WIZARD = RoleDefinition(
     short_blurb="Daten-Spezialist • Logs & Metriken",
     strength_categories=(TASK_CATEGORY_INFRA, TASK_CATEGORY_LEGACY),
     weak_categories=(TASK_CATEGORY_SCOPE,),
-    coffee_decay_modifier=0.7,        # sip slowly; data takes patience
+    coffee_decay_modifier=0.7,  # sip slowly; data takes patience
     coffee_full_speed_bonus=0.15,
     coffee_low_speed_penalty=0.10,
-    ability_id="trace_query",          # neu, siehe Schritt 3
+    ability_id="trace_query",  # neu, siehe Schritt 3
     ability_label="Trace Query",
     ability_hint="Markiert die letzten 5 Sabotage-relevanten Events sichtbar.",
-    singleton=True,                    # max 1× pro Runde
+    singleton=True,  # max 1× pro Runde
 )
 ```
 
@@ -46,7 +46,11 @@ Untenstehende Liste in `roles.py` ergänzen:
 
 ```python
 RELEASE_ROLES: tuple[RoleDefinition, ...] = (
-    DEVELOPER, DEVOPS_ENGINEER, QA_LEAD, SCRUM_MASTER, CAFFEINE_COLLECTOR,
+    DEVELOPER,
+    DEVOPS_ENGINEER,
+    QA_LEAD,
+    SCRUM_MASTER,
+    CAFFEINE_COLLECTOR,
     DATA_WIZARD,  # neu
 )
 ```
