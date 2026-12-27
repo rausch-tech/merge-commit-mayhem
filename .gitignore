@@ -15,17 +15,13 @@ __pycache__/
 # WSL / NTFS metadata
 *:Zone.Identifier
 
-# Project inputs
-merge_conflict_mayhem_project.zip
-
-# Asset-Pack-Originale unter merge_conflict_mayhem_project/: alles ausser den
-# bereits getrackten Markdown-Files ignorieren. Roh-ZIPs (CC0, aber ~140 MB)
-# liegen lokal/Cloud, im Repo nur die tatsaechlich verwendeten Files unter
-# godot-3d/assets/.
-merge_conflict_mayhem_project/*
-!merge_conflict_mayhem_project/MASTER_Merge_Conflict_Mayhem.md
-!merge_conflict_mayhem_project/docs/
-!merge_conflict_mayhem_project/merge_conflict_mayhem_gesamtfeedback.md
+# Local only: internal notes, operations and agent files never go into the repo
+/.intern/
+/AGENTS.md
+/CLAUDE.md
+/docs/superpowers/
+/merge_conflict_mayhem_project/
+/merge_conflict_mayhem_project.zip
 
 # Git worktrees
 .worktrees/
@@ -34,7 +30,7 @@ merge_conflict_mayhem_project/*
 node_modules/
 package-lock.json
 
-# Playwright MCP scratch dir (per-session screenshots/snapshots)
+# Local browser test output
 .playwright-mcp/
 # Godot client
 godot-3d/.godot/
@@ -43,8 +39,7 @@ godot-3d/**/*.import
 godot-3d/**/*.uid
 godot-3d/feedback/
 
-# Top-level feedback/ fuer Screenshots: wird nie committet,
-# Sven legt da Screenshots zum Teilen mit Claude rein.
+# Local screenshots
 feedback/
 
 # Coverage reports

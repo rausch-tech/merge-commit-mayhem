@@ -256,21 +256,21 @@ jobs:
           done
 
   deploy:
-    name: deploy via Coolify
+    name: deploy
     needs: [publish]
     runs-on: ubuntu-latest
     permissions: {}
     concurrency:
-      group: deploy-coolify
+      group: deploy
       cancel-in-progress: false
     steps:
-      - name: Trigger Coolify deployment
+      - name: Trigger deployment
         env:
           COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
         run: |
           if [[ -z "$COOLIFY_WEBHOOK_URL" || -z "$COOLIFY_TOKEN" ]]; then
-            echo "::notice::Deploy skipped: COOLIFY_WEBHOOK_URL and COOLIFY_TOKEN are not both set."
+            echo "::notice::Deploy skipped: the deploy secrets are not both set."
             exit 0
           fi
           # The logs of this repo are public: curl's error text and the
@@ -278,7 +278,7 @@ jobs:
           status=$(curl -s -X POST -o /dev/null -w '%{http_code}' --max-time 60 \
             -H "Authorization: Bearer $COOLIFY_TOKEN" "$COOLIFY_WEBHOOK_URL") || rc=$?
           if [[ "${rc:-0}" -ne 0 || "$status" != 2* ]]; then
-            echo "::error::Coolify deploy call failed (curl exit ${rc:-0}, HTTP $status)."
+            echo "::error::Deploy call failed (curl exit ${rc:-0}, HTTP $status)."
             exit 1
           fi
-          echo "Coolify accepted the deployment (HTTP $status)."
+          echo "Deployment accepted (HTTP $status)."

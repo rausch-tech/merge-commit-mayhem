@@ -473,8 +473,7 @@ Ein **Map-Editor** unter `/editor` erlaubt nicht-coderischen Map-Bau -
   (keine Drift). Web-Export läuft als CI-Gate.
 - **AI-Layer:** `LLMClient` Protocol + Anthropic Haiku oder lokales
   OpenAI-kompatibles (Ollama). LLM-Calls non-blocking im ThreadPool.
-- **Hosting:** Docker-Image über ghcr.io, ausgerollt mit Coolify bei jedem
-  Push auf `main`, siehe [`DEPLOY.md`](DEPLOY.md).
+- **Hosting:** ein Docker-Image, automatisch ausgerollt bei jedem Push auf `main`.
 - **Tests:** rund 1050 Backend (pytest) + rund 190 Frontend (vitest) + Godot-Parse-
   Check als CI-Gate. Coverage-Floor 88 % auf `app/game/`, aktuell ~95 %.
 - **Performance:** Ein Tick mit 12 Spielern kostet im Median 3 bis 4 ms von 50 ms
@@ -582,5 +581,3 @@ brechen sind nicht falsch, aber wären ein Pivot.
 - `docs/ARCHITECTURE.md` - Backend-Organisation + Performance-Numbers
 - `docs/maps.md` - Map-JSON-Schema (für Map-Bauer)
 - `docs/GODOT_HANDOFF.md` - Onboarding für den Godot-3D-Client
-- `merge_conflict_mayhem_project/merge_conflict_mayhem_gesamtfeedback.md` -
-  externes Brainstorming-Feedback, das Tier 3.5/3.6/3.7 begründet hat

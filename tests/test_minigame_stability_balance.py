@@ -81,7 +81,7 @@ def test_not_complete_when_any_metric_red():
 
 def test_default_first_preset_is_solvable_in_few_clicks():
     """Trace the canonical preset (85, 20, 70) to a green state via the
-    rotation rules. Sven's playtest can confirm the difficulty feels
+    rotation rules. A playtest can confirm the difficulty feels
     right - this test just guards the math."""
     plugin = StabilityBalance()
     state = {"cpu": 85, "mem": 20, "queue": 70}

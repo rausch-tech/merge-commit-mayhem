@@ -6,7 +6,7 @@ KayKit bundle (e.g. ``Furniture/desk.fbx``); the bundle ships pre-converted
 ``.gltf`` siblings, so we just copy those plus their referenced ``.bin`` and
 texture ``.png`` into ``godot-3d/assets/{furniture,kitchen,server}/``.
 
-The bundle itself is NOT in the repo (~140 MB). Sven keeps it locally.
+The bundle itself is NOT in the repo (~140 MB). Get it from KayKit.
 Re-running on a clean checkout reproduces every staged asset. Idempotent:
 copy is skipped if checksums already match.
 

@@ -1,4 +1,4 @@
-// Regression tests for two UX bugs Sven reported:
+// Regression tests for two UX bugs players reported:
 //
 // 1) Lobby name input swallows E/F/V because the global game keybindings
 //    preventDefault() before the input field can accept the keystroke.

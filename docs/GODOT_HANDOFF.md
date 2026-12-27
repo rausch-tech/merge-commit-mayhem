@@ -9,15 +9,14 @@ Godot-4-Erfahrung, Vorwissen über das Spiel brauchst du keins.
 - **Stand:** Dezember 2026, Version 2 ("Prod ist Lava"). Frühere Fassungen dieses Dokuments
   beschrieben den Spike vom April 2026; Lücken und Slice-Pläne daraus sind erledigt und stehen nur
   noch in der git-History.
-- **Öffentliche Adresse:** `https://prod-is-lava.dev` (Betrieb: [`DEPLOY.md`](DEPLOY.md)).
+- **Öffentliche Adresse:** `https://prod-is-lava.dev`.
 
 Was diese Datei nicht wiederholt:
 
-- [`AGENTS.md`](../AGENTS.md): Stack, Commands, CI-Gates, Konventionen
+- [`DEV.md`](DEV.md): Commands, Konventionen, Stolperfallen
 - [`PROTOCOL.md`](PROTOCOL.md): vollständiger WebSocket-Vertrag
 - [`maps.md`](maps.md): Map-Schema und Kind-Katalog
 - [`GAME_OVERVIEW.md`](GAME_OVERVIEW.md): Regeln und Balance
-- [`GODOT-DEV-WITH-CLAUDE.md`](GODOT-DEV-WITH-CLAUDE.md): Rendern ohne Bildschirm, Iterations-Loop
 - [`ASSET_SPEC.md`](ASSET_SPEC.md) und [`ASSET_LICENSE.md`](../ASSET_LICENSE.md): Assets
 
 ---

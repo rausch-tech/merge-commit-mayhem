@@ -230,7 +230,137 @@ Pytest-Konventionen:
 
 ---
 
-## 10. Häufige Probleme
+## 10. Konfiguration
+
+Alles optional, das Spiel läuft ohne jede Umgebungsvariable.
+
+| Variable                      | Wirkung                                                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| `ANTHROPIC_API_KEY`           | LLM für die Bots über die Anthropic-API                                                |
+| `ANTHROPIC_MODEL`             | anderes Modell als der Default in `app/game/llm.py`                                    |
+| `LLM_LOCAL_BASE_URL`          | OpenAI-kompatibler Endpunkt, nur zusammen mit `LLM_LOCAL_MODEL` und ohne Anthropic-Key |
+| `LLM_LOCAL_MODEL`             | Modellname für den lokalen Endpunkt                                                    |
+| `LLM_LOCAL_API_KEY`           | Key für den lokalen Endpunkt, falls nötig                                              |
+| `LLM_TIMEOUT_SEC`             | Timeout pro LLM-Aufruf                                                                 |
+| `MCM_METRICS_DIR`             | schreibt pro Runde eine JSONL-Zeile in dieses Verzeichnis, Auswertung: `/api/metrics`  |
+| `MCM_MAX_RUNNING_ROUNDS`      | so viele Runden laufen höchstens gleichzeitig, Standard 25                             |
+| `MCM_MAX_SOCKETS_PER_ADDRESS` | Verbindungen pro Client-Adresse, Standard 60                                           |
+| `MCM_MAX_ROOMS_PER_ADDRESS`   | offene Räume pro Client-Adresse, Standard 12                                           |
+| `MCM_EDITOR_SAVE`             | `1` erlaubt Speichern aus dem Editor auf den Server. Nur lokal, nie öffentlich setzen  |
+
+Keys gehören in die Umgebung, nie ins Repo oder ins Image. Der LLM-Anschluss betrifft nur die Aufgabenwahl der Bots.
+Ohne ihn oder bei Fehlern entscheidet die Heuristik.
+
+---
+
+## 11. Docker-Image bauen
+
+```bash
+scripts/godot-web-export.sh                   # nötig, exports/ ist gitignored
+docker build -t mcm:local .
+docker run -d --name mcm --read-only -p 127.0.0.1:8000:8000 mcm:local
+UV_FROZEN=1 uv run --no-dev python scripts/deploy_smoke.py http://127.0.0.1:8000
+docker rm -f mcm
+```
+
+- Alle Räume leben im Speicher eines Prozesses: genau eine Instanz, ein Neustart beendet laufende Runden.
+- Der Container vertraut den `X-Forwarded-*`-Headern und gehört deshalb hinter einen Reverse Proxy, der sie selbst setzt.
+- Das Image installiert exakt `uv.lock`. Nach Änderungen an `pyproject.toml` also `uv lock` ausführen und mit committen.
+
+---
+
+## 12. Stolperfallen
+
+### `coffee_level` (global) vs. `coffee_energy` (per-Player)
+
+Beide existieren parallel. `coffee_level` ist Team-Stat (HUD-Pille „Coffee
+100 %", Slack-Down-Block-Trigger). `coffee_energy` ist per-Spieler (HUD-Pille
+„Du 87", Speed-Modifier-Driver). Verwechseln → falscher Effekt.
+
+### `private_role` / `private_state` LEAKEN sonst
+
+Diese zwei Frame-Typen gehen NUR an den Owner. Jeder Code-Pfad, der `await
+manager.broadcast(...)` mit RoleInfo aufruft, ist ein Bug. Es gibt
+`manager.send_to_player(room, pid, ...)` für per-Owner-Sends.
+
+### Sabotage-Console wurde **verworfen**
+
+Tier 2.7 hatte erst dedizierte `SabotageConsole`-Anchors auf der Map. Verworfen
+(too obvious - wer davorsteht, ist sofort verdächtig). **Aktuelles Modell:**
+`object_type` auf Task-Anchors, Sabotage-Definition listet
+`trigger_object_types`-Tuple. Code-Spuren der alten Console sind alle weg -
+keine Rückfälle bauen.
+
+### Test-Cascade beim Sabotage-Trigger
+
+Vor Tier 2.7 waren `apply_sabotage`-Tests location-agnostisch. Jetzt müssen
+sie den Chaos-Spieler an den passenden Anchor snappen. Helper:
+`snap_to_object_for_sabotage(room, chaos_id, "ci_cd_red")`. Wer das vergisst
+→ 33 Tests fallen kaskadiert mit `NOT_NEAR_OBJECT`. Nicht den Helper
+auf-locken - wir wollen den Gate-Test grün halten.
+
+### Map ohne `objectType` → Legacy-Path
+
+Backwards-compat: Maps mit _zero_ typed Anchors fallen zur „from-anywhere"-
+Sabotage zurück. Editor-Maps (im Browser gebaut) brechen also nicht.
+`has_typed_anchors()` in `app/game/controllers/sabotages.py` ist die Gate-Funktion.
+
+### Movement-Speed-Multiplier ist nur Penalty
+
+`movement_speed_multiplier(role, coffee)` gibt **1.0 bei voller Coffee** zurück -
+kein Movement-Bonus. Sonst kippten alle Speed-Tests. Task-Speed darf
+boost-en (`task_speed_multiplier`), Movement nicht.
+
+### `coffeeEnergy` ist Float, `coffee_level` ist Int
+
+Pydantic-Modelle entsprechend. `Player.coffee_energy: float`, room-level
+`coffee_level: int`. Beim Mischen passieren sonst Type-Errors in Tests.
+
+### Mehrere Mini-Game-Sessions pro Spieler verboten
+
+`active_mini_games[player_id]` ist `dict[str, MiniGameSession]` mit Single-
+Owner. Wer ein zweites startet → `MINI_GAME_ALREADY_ACTIVE`-Error. Ist
+Absicht - die Modal-UI wäre sonst overlapped.
+
+### Bots: Stuck-Handling behalten
+
+`bots/navigation.py` plant auf einem Raster mit Wänden und Möbeln, Bots laufen
+also um Tische herum. **`_check_stuck` bleibt trotzdem drin:** Kommt ein Bot
+1,2 s nicht vom Fleck, verwirft er sein Ziel und meidet die Aufgabe eine Weile.
+Wer den Bot-Code anfasst: nicht ausbauen, es ist das Netz für alles, was das
+Raster nicht vorhersieht.
+
+### Bots dürfen nicht schummeln
+
+Bot-Gehirne lesen nie Team, Rolle, Position oder `is_alive` anderer Spieler aus dem
+Room, sondern fragen `senses.py`. Für den öffentlichen Stand gibt es
+`room.is_known_alive(pid)`.
+
+### Aufgaben-Belohnung nicht im Client ausrechnen
+
+`TASK_RESPAWN_COOLDOWN` ist 20 s, und der Release-Fortschritt pro Aufgabe sinkt mit
+der Teamgröße (`release_gain()` in `controllers/tasks.py`). Der Wert aus der
+`TaskDefinition` ist nur die Obergrenze.
+
+### LLM-Call MUSS im Thread-Pool bleiben
+
+`urllib.urlopen` ist sync - direkter Call aus dem `_tick_loop` blockiert
+ALLE Räume gleichzeitig. Aktuell läuft jeder LLM-Call via
+`BotManager.llm_executor.submit(...)`, das Result wird non-blocking per
+`Future.done()` geholt. Wenn jemand das wieder zurück baut, bedeuten
+3 s Timeout wieder 3 s Stillstand für alle Spieler.
+
+### `kinds.json` ist Source of Truth, NICHT die Demo-Kopien
+
+`maps/kinds.json` (Backend) ist autoritativ. Godot-Client zieht via
+`/api/kinds` zur Laufzeit (`KindsLoader`), Browser-Frontend dito via
+`static/kinds.js`. Die Datei `godot-3d/maps/kinds.json` ist nur Offline-
+Fallback (wenn Server nicht erreichbar). **Niemals** Kinds direkt in der
+Demo-Kopie ändern - Drift garantiert.
+
+---
+
+## 13. Häufige Probleme
 
 ### „Address already in use" beim `uv run uvicorn`
 
@@ -254,7 +384,7 @@ Wahrscheinlich ein WebSocket-Test ohne `with TestClient(app) as client:` - siehe
 
 ---
 
-## 11. Wo ist was
+## 14. Wo ist was
 
 Quick-Reference: siehe Code-Layout in [`ARCHITECTURE.md`](ARCHITECTURE.md) Abschnitte 5 + 6.
 
@@ -262,13 +392,12 @@ Wenn du etwas suchst:
 
 - **WebSocket-Frame-Schema:** [`PROTOCOL.md`](PROTOCOL.md)
 - **Map-JSON-Schema:** [`maps.md`](maps.md)
-- **Deploy:** [`DEPLOY.md`](DEPLOY.md)
 - **Roadmap:** [`ROADMAP.md`](ROADMAP.md)
 - **Was beitragen:** [`../CONTRIBUTING.md`](../CONTRIBUTING.md)
 
 ---
 
-## 12. Häufige `gh` (GitHub CLI) Befehle
+## 15. Häufige `gh` (GitHub CLI) Befehle
 
 ```bash
 # CI-Status nach einem Push
@@ -281,10 +410,6 @@ gh pr list
 gh pr create --fill
 gh pr view <num>
 gh pr checkout <num>            # PR-Branch lokal auschecken
-
-# Secrets (für CI/Deploy)
-gh secret list
-gh secret set COOLIFY_TOKEN       # fragt den Wert ab, siehe DEPLOY.md
 
 # Repo im Browser
 gh browse                       # aktueller Branch

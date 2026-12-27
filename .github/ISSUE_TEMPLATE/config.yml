@@ -7,5 +7,5 @@ contact_links:
     url: https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/ROADMAP.md
     about: Was geplant ist und wann
   - name: Doku & Architektur
-    url: https://github.com/rausch-tech/merge-commit-mayhem/blob/main/AGENTS.md
-    about: Stack, Commands, Conventions, Gotchas
+    url: https://github.com/rausch-tech/merge-commit-mayhem/blob/main/docs/README.md
+    about: Architektur, lokale Entwicklung, Protokoll, HOWTOs

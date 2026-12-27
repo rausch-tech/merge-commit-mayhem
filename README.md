@@ -61,7 +61,7 @@ scripts/godot-check.sh # prüft, ob alle GDScripts laden
 | 2D-Client     | Vanilla JS + Canvas                                    |
 | Maps + Assets | JSON + GLTF, alle als Daten im Repo                    |
 | Bots          | Heuristik, optional mit LLM für die Aufgabenwahl       |
-| Deploy        | Docker-Image via GitHub Actions + ghcr.io, Coolify     |
+| Deploy        | Docker-Image, gebaut und getestet mit GitHub Actions   |
 
 ## Architektur (kurz)
 

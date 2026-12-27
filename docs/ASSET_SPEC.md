@@ -246,7 +246,7 @@ CI-Gates die für Assets relevant sind:
   GDScripts und Szenen und baut den Web-Export
 
 **Asset-File-Größe:** Single-Mesh `.gltf+.bin` typisch 50–200 KB. Wenn
-ein Asset > 1 MB ist, kurz mit Sven abklären (Web-Export-Bandbreite).
+ein Asset > 1 MB ist, vorher in einem Issue abklären (Web-Export-Bandbreite).
 
 ---
 
@@ -288,6 +288,6 @@ im Web-Export):
 
 ## 12. Kontakt
 
-- **Backend / Schema / Editor:** Sven + Backend-Team
+- **Backend / Schema / Editor:** Backend-Team
 - **Godot-Client / Pipeline:** Externes Godot-Team
 - **Asset-Pipeline-Entscheidung (Tier 4.0.1):** ✅ KayKit + Eigenproduktion

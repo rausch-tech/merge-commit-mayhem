@@ -16,7 +16,7 @@ RUN useradd --system --uid 10001 --user-group --no-create-home --home-dir /nonex
 
 WORKDIR /app
 # The app code stays root-owned, so the server process cannot modify it.
-# /data is the only writable place (for MCM_METRICS_DIR, see docs/DEPLOY.md).
+# /data is the only writable place (for MCM_METRICS_DIR, see docs/DEV.md).
 COPY --from=deps /app/.venv ./.venv
 COPY images ./images
 COPY sounds ./sounds

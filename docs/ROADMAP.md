@@ -49,9 +49,7 @@ Tier 0 bis 4 und Version 2 sind gebaut. Tier 5 bis 7 sind die offenen Phasen.
 | **Bots**    | beide Teams, eigenes Gedächtnis, Gespräche im Meeting, möbelbewusstes Laufen. Simuliert mit 6 Bots: im Schnitt 5,3 bis 6,6 Minuten, Chaos gewinnt 26 bis 57 % je nach Map |
 | **Godot**   | neue Welt und neue Oberfläche, Musik und Sounds, Touch, kleinerer Export ohne Threads                                                                                     |
 | **2D, Web** | neu gezeichneter 2D-Client, Startseite und Regelseite, Einladungslink                                                                                                     |
-| **Betrieb** | ein Container, CI baut, testet und veröffentlicht das Image, Coolify zieht es. In Betrieb seit dem 26.12.2026                                                             |
-
-Design und Vertrag: [`superpowers/specs/2026-12-26-prod-is-lava-2-design.md`](superpowers/specs/2026-12-26-prod-is-lava-2-design.md).
+| **Betrieb** | ein Container, von der CI gebaut und getestet. Live seit dem 26.12.2026                                                                                                   |
 
 ### Done (Tier 0–4)
 
@@ -60,7 +58,7 @@ Design und Vertrag: [`superpowers/specs/2026-12-26-prod-is-lava-2-design.md`](su
 
 | Tier                         | Was wurde geliefert                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **0** Foundation Cleanup     | Lint+CI+Test-Gates, Doku-Block (`PROTOCOL.md`, `ARCHITECTURE.md`, `DEPLOY.md`, `DEV.md`), Deploy-Script, Reconnect (30 s grace), Auto-Deploy auf EC2.                                                                                                                                                                                                                                                                                                  |
+| **0** Foundation Cleanup     | Lint+CI+Test-Gates, Doku-Block (`PROTOCOL.md`, `ARCHITECTURE.md`, `DEV.md`), Reconnect (30 s grace), Auto-Deploy.                                                                                                                                                                                                                                                                                                                                      |
 | **1** Core-Mechaniken        | Map 4800×3200, Eventfeed, Incidents-Stat, 4 zusätzliche Tasks, 3 zusätzliche Sabotagen, 4–12 Spieler mit Multi-Chaos, Map-Editor (Phase 1), Multi-Map-Support, In-Game-ESC-Menü.                                                                                                                                                                                                                                                                       |
 | **2** Among-Us-Features      | Take-Down (Force-Reboot), Body-Discovery+Report, Vents, Lights-Sabotage mit Vignette, Comms-Sabotage, Spectator-Mode, **Sabotage-Object-Binding** (jede Sabotage an Task-Anchor mit passendem `objectType`).                                                                                                                                                                                                                                           |
 | **3** Mini-Games             | Mini-Game-Framework (Server-authoritative), 6 von 8 Tasks mit eigenen Plugins (Sequencing/Pairing/Timing/Filter/Subset, Test-Suite/Cables/Coffee/Logs/Scope).                                                                                                                                                                                                                                                                                          |
@@ -111,7 +109,7 @@ Design und Vertrag: [`superpowers/specs/2026-12-26-prod-is-lava-2-design.md`](su
 | 6.5 | **Map-Editor Phase 2**: durch Tier 3.8 vorgezogen: Live-Preview (Server-Save → sofort spielbar), Validation-Strip, 3D-Vorschau                                | done     |
 | 6.6 | **Map-Browser**: `GET /api/maps` + Editor-Modal listet alle Karten + lädt direkt; Hot-Reload via Registry-Reload nach Save                                    | done     |
 | 6.7 | **Erweiterte Rollen**: Data Wizard, Incident Commander, Bug Squasher, Legacy Oracle mit Spezial-Fähigkeiten (Auto-Fix Bot, Distract, Speed Boost, Scan Logs)  | 2 Wochen |
-| 6.8 | **Insider-Gags + Memes**: kuratiert von Sven + Team, im Pool                                                                                                  | ongoing  |
+| 6.8 | **Insider-Gags + Memes**: kuratiert vom Team, im Pool                                                                                                         | ongoing  |
 
 **Done-Kriterium:** Person ohne Code-Wissen kann eine neue Sabotage via Pull-Request beitragen. `CONTRIBUTING.md` reicht aus dafür.
 
@@ -154,7 +152,7 @@ Diese Tier ist absichtlich vage - was hier passiert hängt davon ab wie das Game
 ## Wie wir entscheiden
 
 - **Slices** sind die Arbeitseinheit. Jede Slice hat ihren eigenen Branch (`slice/<kurztitel>`), Tests und einen Deploy nach dem Merge.
-- **Specs/Plans** schreiben wir nur für nicht-triviale Slices (>1 Tag Aufwand). Kleinere Slices fließen direkt in den Implementer-Prompt ein.
+- **Specs/Plans** schreiben wir nur für nicht-triviale Slices (>1 Tag Aufwand). Kleinere Slices gehen direkt in die Umsetzung.
 - **Live-Tests** validieren Tier-Übergänge - bevor wir ein Tier fertig erklären, mit echten Spielern testen.
 
 ---
@@ -164,10 +162,7 @@ Diese Tier ist absichtlich vage - was hier passiert hängt davon ab wie das Game
 - [`docs/maps.md`](maps.md): Map-JSON-Schema (Referenz für Map-Bauer)
 - [`docs/PROTOCOL.md`](PROTOCOL.md): vollständiger WS-Vertrag
 - [`docs/ARCHITECTURE.md`](ARCHITECTURE.md): High-Level-Overview
-- [`docs/DEPLOY.md`](DEPLOY.md): Docker-Image, CI-Pipeline, Coolify
 - [`docs/DEV.md`](DEV.md): lokale Entwicklung
 - [`docs/GAME_OVERVIEW.md`](GAME_OVERVIEW.md): Spielmechanik, Rollen, Win-Conditions
 - [`docs/GODOT_HANDOFF.md`](GODOT_HANDOFF.md): Godot-Client: Aufbau, Stolperfallen, Setup
 - [`docs/HOWTO-SABOTAGE.md`](HOWTO-SABOTAGE.md), [`HOWTO-MINIGAME.md`](HOWTO-MINIGAME.md), [`HOWTO-ROLE.md`](HOWTO-ROLE.md) - Contributing-Guides für neue Inhalte
-- [`AGENTS.md`](../AGENTS.md): Repo-weiter Onboarding-Guide für AI-Agents (Stack, Commands, Conventions)
-- `merge_conflict_mayhem_project/`: ursprüngliches Design-Paket von Sven, behalten als historische Inspirations-Quelle (Roadmap ersetzt es)

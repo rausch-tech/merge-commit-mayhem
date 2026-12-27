@@ -67,7 +67,7 @@ Wenn dein Beitrag das verletzen würde, lass uns vorher reden.
 
 ## Wo finde ich was?
 
-Vollständiges Repo-Layout in [`AGENTS.md`](AGENTS.md) Section 1. Kurz-Pointer:
+Aufbau von Server und Clients: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), Befehle und Stolperfallen: [`docs/DEV.md`](docs/DEV.md). Kurz-Pointer:
 
 ```text
 app/                # Backend (FastAPI + asyncio)

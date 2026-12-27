@@ -16,11 +16,11 @@ Live auf `https://prod-is-lava.dev` seit dem 26. Dezember 2026.
 - **3D-Client:** Beim Laufen stockte die eigene Figur, sobald ein Serverpaket ein paar Millisekunden zu spät kam. Sie läuft jetzt sofort los, der Server bestätigt jede Eingabe, und der Client rechnet in denselben Schritten weiter, Mitspieler bekommen einen Puffer passend zur Leitung
 - **3D-Client auf Laptops:** Auf einem 3840er Bildschirm mit integrierter Grafik lief das Spiel nur mit 15 bis 20 Bildern pro Sekunde. Die Leinwand im Browser hat jetzt eine Obergrenze je Qualitätsstufe, die Oberfläche wird zwischengespeichert und die Namensschilder kommen aus einer Textur. Schwache Grafik startet auf Mittel
 - **Karten-Editor:** Vorschaubilder und 3D-Vorschau fanden die Modelle nicht und zeigten nur Platzhalter
-- **Pipeline:** Der Deploy-Aufruf an Coolify nutzt POST
+- **Pipeline:** Der Deploy-Aufruf nutzt POST
 
 #### Removed
 
-- **Aufgeräumt:** ungenutzter Code in Server und Clients, 49 ungenutzte Kenney-Sounds, alte Screenshots, die Arbeitsnotizen aus dem April und der doppelte Workflow `godot-check` (die Prüfung läuft in `ci.yml`). Das Docker-Image enthält die Bild- und Musikquellen nicht mehr. Doku mit dem Code abgeglichen, Abhängigkeiten aktualisiert
+- **Aufgeräumt:** ungenutzter Code in Server und Clients, 49 ungenutzte Kenney-Sounds, alte Screenshots, die Arbeitsnotizen aus dem April und der doppelte Workflow `godot-check` (die Prüfung läuft in `ci.yml`). Das Docker-Image enthält die Bild- und Musikquellen nicht mehr. Interne Arbeits- und Betriebsunterlagen liegen nicht mehr im Repo. Doku mit dem Code abgeglichen, Abhängigkeiten aktualisiert
 
 #### Added
 
@@ -46,7 +46,7 @@ Live auf `https://prod-is-lava.dev` seit dem 26. Dezember 2026.
 - Eigener Kaffee reicht rund 4 Minuten statt 70 Sekunden
 - Take-Down-Radius 64 px (vorher 40), nach Rundenstart und Meetings mindestens 15 s Pause
 - Erledigte Aufgaben sind 20 s gesperrt (vorher 8), der Fortschritt pro Aufgabe sinkt mit der Teamgröße
-- Deploy als Docker-Image über ghcr.io und Coolify, der EC2-Weg samt `scripts/deploy.sh` ist entfernt
+- Auslieferung als Docker-Image
 - Speichern aus dem Editor auf den Server nur noch mit `MCM_EDITOR_SAVE=1`
 
 #### Fixed
@@ -101,7 +101,7 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - **Among-Us-Features:** Take-Down + Body-Report + Vents (8a8c078), Lights-Vignette + Comms-Disable (8a0f6b4), Ghost-Banner für Spectator (8ab8591)
 - **Polish:** Camera-Shake bei Kill, Timer-Pulse <60s, Phase-Transition-Banner + Confetti, 3D-Body-Marker, Kill-Flash, Vent-VFX (f9fbe1a, f68a6bc, e1f0e3a)
 - **Auto-Reconnect:** `playerId`-Persist in `user://player.json` + REJOIN-Fallback bei WS-Disconnect (71ab9c4)
-- **Web-Export-Deploy:** GHA-Job `web-export` + EC2-Tarball-Integration, FastAPI mountet `/godot/` mit COOP/COEP-Headern (880bf7c)
+- **Web-Export-Deploy:** GHA-Job `web-export`, FastAPI mountet `/godot/` mit COOP/COEP-Headern (880bf7c)
 
 ## [Tier 3.9: AI-Integration] - 2026-04-28
 
@@ -197,8 +197,8 @@ Web-Export läuft auf https://prod-is-lava.dev/godot/ als WebAssembly-Build.
 - Lint + Format (ruff für Python, prettier für JS/MD) + pre-commit-Hook
 - CI auf GitHub Actions (pytest + ruff + prettier + vitest + godot-check + godot web-export bei jedem Push/PR)
 - Frontend-Tests via Vitest + happy-dom (~109 Tests)
-- Doku-Block: `docs/PROTOCOL.md`, `ARCHITECTURE.md`, `DEPLOY.md`, `DEV.md`
-- Deploy-Script (`scripts/deploy.sh`) + Auto-Deploy auf EC2 (GitHub-Actions baut Tarball, scp + ssh-restart auf t4g.nano in eu-central-1)
+- Doku-Block: `docs/PROTOCOL.md`, `ARCHITECTURE.md`, `DEV.md`
+- Automatischer Deploy über GitHub Actions
 - Reconnect: Server bewahrt Spieler-Identität 30s nach Disconnect
 - Live-Test-Validierung mit echten Spielern
 

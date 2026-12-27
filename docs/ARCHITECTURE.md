@@ -269,7 +269,7 @@ Kritische Test-Patterns:
 
 ## 9. Deploy-Pfad
 
-Siehe [`DEPLOY.md`](DEPLOY.md). Kurz: GitHub Actions baut ein Docker-Image mit Server, 2D-Client und Godot-Export, testet den laufenden Container und legt das Image in der GitHub Container Registry ab. Coolify zieht es und übernimmt TLS. Genau ein Prozess, weil alle Räume im Speicher leben.
+GitHub Actions baut ein Docker-Image mit Server, 2D-Client und Godot-Export, testet den laufenden Container und rollt es bei jedem Push auf `main` aus. Bauen und Konfigurieren: [`DEV.md`](DEV.md). Genau ein Prozess, weil alle Räume im Speicher leben.
 
 ---
 
