@@ -7,7 +7,6 @@ from app.game.game_room import GameRoom
 from app.game.models import InputState
 from app.game.sabotages import NORMAL_SPEED
 from app.game.walls import (
-    DOOR_WIDTH_DEFAULT,
     PLAYER_COLLISION_RADIUS,
     WALL_THICKNESS,
     resolve_wall_collision,
@@ -16,7 +15,6 @@ from tests.conftest import classic_map
 
 OFFICE = get_map_registry()["default"]
 WALLS = compute_walls(OFFICE)
-DOOR_WIDTH = DOOR_WIDTH_DEFAULT
 
 
 def _started_room_with_player(x: float, y: float) -> tuple[GameRoom, str]:
@@ -58,7 +56,7 @@ def test_resolve_blocks_vertical_against_horizontal_wall():
 
 
 def test_door_in_vertical_wall_lets_player_pass():
-    # Door at y=800 on the x=1600 wall, half-width = DOOR_WIDTH/2 = 120.
+    # Door at y=800 on the x=1600 wall, half-width = 120.
     # Player centered at y=800 tries to move from x=1599 to x=1601.
     new_x, _ = resolve_wall_collision(1601.0, 800.0, 2.0, 0.0, WALLS)
     assert new_x == 1601.0

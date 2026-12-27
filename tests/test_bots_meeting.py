@@ -248,7 +248,7 @@ def test_an_announced_vote_is_the_vote() -> None:
             bot = brain(room, name)
             assert bot.talk is not None
             line = meeting_talk._answer(room._bots, bot)
-            meeting_talk._vote(room._bots, bot, 20.0)
+            meeting_talk._vote(room._bots, bot)
             voted = {p.id: p.name for p in room.players.values()}.get(bot.talk.voted_for or "")
             assert line is not None
             assert (voted in line) if voted else line in phrases.SKIPPING

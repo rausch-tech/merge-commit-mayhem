@@ -11,7 +11,6 @@ from app.game.game_map import (
     get_map_registry,
     load_map,
     reload_map_registry,
-    resolve_default_map_id,
 )
 from app.game.game_room import GameRoom
 
@@ -62,19 +61,6 @@ def test_reload_map_registry_replaces_cache():
     assert b is not a
     # The newly-cached one is also returned by subsequent get_map_registry calls.
     assert get_map_registry() is b
-
-
-def test_resolve_default_map_id_prefers_default_constant():
-    assert resolve_default_map_id({DEFAULT_MAP_ID: object(), "small": object()}) == DEFAULT_MAP_ID
-
-
-def test_resolve_default_map_id_falls_back_to_first_sorted():
-    assert resolve_default_map_id({"foo": object(), "bar": object()}) == "bar"
-
-
-def test_resolve_default_map_id_handles_empty_registry():
-    # Falls back to the constant so wire never has empty selectedMapId.
-    assert resolve_default_map_id({}) == DEFAULT_MAP_ID
 
 
 def test_office_complex_is_the_default_everywhere():

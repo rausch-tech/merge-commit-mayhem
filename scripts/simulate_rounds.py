@@ -32,9 +32,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.game.game_map import get_map_registry  # noqa: E402
-from app.game.game_room import GameRoom  # noqa: E402
-from app.game.models import Phase  # noqa: E402
+from app.game.game_map import get_map_registry
+from app.game.game_room import GameRoom
+from app.game.models import Phase
 
 MAX_WALL_CLOCK_SEC = 45 * 60  # a round that does not end is a bug, not a round
 TARGET_MINUTES = (5.0, 9.0)

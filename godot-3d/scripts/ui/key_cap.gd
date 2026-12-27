@@ -4,12 +4,10 @@ extends Control
 # A keyboard key with its letter.
 
 var _letter: String
-var _side: float
 
 
 func _init(letter: String, side: float = 28.0) -> void:
 	_letter = letter
-	_side = side
 	custom_minimum_size = Vector2(maxf(side, 14.0 + letter.length() * side * 0.42), side)
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

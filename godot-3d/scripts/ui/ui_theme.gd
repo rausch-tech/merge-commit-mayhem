@@ -22,8 +22,6 @@ const PAPER_INK: Color = Color("3a2d1e")
 const SMALL: int = 14
 const BODY: int = 17
 const LEAD: int = 21
-const TITLE: int = 30
-const HERO: int = 54
 
 const FONT_DISPLAY: FontFile = preload("res://assets/fonts/aileron_black_italic.otf")
 const FONT_BOLD: FontFile = preload("res://assets/fonts/vegur_bold.otf")
@@ -115,7 +113,6 @@ static func _build() -> Theme:
 	_button(t, "Button", SHELF, SNOW)
 	_button(t, "PrimaryButton", EMBER, INK)
 	_button(t, "LavaButton", LAVA, SNOW)
-	_button(t, "ShipButton", SHIP, INK)
 	_quiet_button(t)
 
 	for state: String in ["normal", "read_only"]:

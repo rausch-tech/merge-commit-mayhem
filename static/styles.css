@@ -11,7 +11,6 @@
   --orange: #ff8a12;
   --yellow: #ffc21f;
   --green: #7bd88f;
-  --violet: #c9a3ff;
   --glass: rgba(20, 25, 39, 0.88);
   --display: "Barlow Condensed", "Arial Narrow", sans-serif;
   --hud-h: 52px;
@@ -720,13 +719,11 @@ input[type="range"] {
   color: var(--bone);
 }
 
-.event-row-warn,
-.event-row-warning {
+.event-row-warn {
   color: #ffc98a;
 }
 
-.event-row-danger,
-.event-row-critical {
+.event-row-danger {
   color: #ff9a8f;
 }
 

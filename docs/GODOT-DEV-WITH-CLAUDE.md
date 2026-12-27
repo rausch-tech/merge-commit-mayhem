@@ -18,7 +18,7 @@
 | `godot-3d/scripts/`      | GDScripts: Welt in `fx/`, Oberfläche in `ui/`, Ton in `audio/`       |
 | `godot-3d/scenes/`       | `.tscn`-Dateien - meist nur Root-Node + Script-Anhang                |
 | `godot-3d/assets/`       | KayKit + Kenney CC0 Assets (siehe `ASSET_LICENSE.md`)                |
-| `godot-3d/maps/`         | Kopien von `maps/` für Demo-Szenen ohne Backend                      |
+| `godot-3d/maps/`         | Kopien von `maps/` für Demo-Szenen und Client-Test                   |
 | `app/`                   | Server (FastAPI, Pydantic v2) - **autoritativ für allen Spielstate** |
 | `maps/`                  | Server-side Map-JSONs (Schema in `docs/maps.md`)                     |
 | `static/`                | Webseiten und leichter 2D-Client                                     |
@@ -26,7 +26,8 @@
 
 **Wichtig:** Server schickt Map und State an den Client per WebSocket. Im
 realen Spiel gibt's also keine lokale Map-Datei im Godot-Client. Die Files
-in `godot-3d/maps/` sind nur für die Demo-Szenen und als Offline-Fallback da.
+in `godot-3d/maps/` sind nur für die Demo-Szenen und `tests/client_rules_test.gd`
+da. Einzig `kinds.json` ist auch der Offline-Fallback.
 
 ---
 
@@ -65,7 +66,7 @@ Es importiert vorher die Assets; `--no-import` spart das, wenn `.godot/` aktuell
 **Wann benutzen:** Immer bevor du committest. GDScript wird sonst erst beim
 Editor-Start oder beim Run gecheckt - KI-Agenten haben aber keinen Editor.
 
-CI läuft denselben Check im Workflow `.github/workflows/godot-check.yml`.
+CI läuft denselben Check in `.github/workflows/ci.yml` (Job `web-export`).
 
 ---
 

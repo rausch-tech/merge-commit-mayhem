@@ -4,6 +4,9 @@ Stand: 2026-12-26. Auftrag von Sven: Spiel spielerisch und optisch deutlich aufb
 Coolify-Host neu live bringen. Dieses Dokument ist der gemeinsame Vertrag für alle parallelen Stränge.
 Wire-Namen und Dateigrenzen hier sind verbindlich.
 
+Status: umgesetzt und live seit 26.12.2026. Historischer Entwurf; aktuell gelten
+[`docs/PROTOCOL.md`](../../PROTOCOL.md) und `app/game/balance.py`.
+
 ## Ausgangslage
 
 - Fundament ist gut: autoritativer Server, Controller-Schnitt, viele Tests.

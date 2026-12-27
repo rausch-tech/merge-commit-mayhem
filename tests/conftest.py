@@ -55,18 +55,6 @@ def snap_to_object_for_sabotage(room: GameRoom, player_id: str, sabotage_id: str
             return
 
 
-def snap_to_any_object(room: GameRoom, player_id: str) -> None:
-    """Position the player on the first typed task anchor (any object_type).
-    Useful when the test triggers many sabotages and just wants to satisfy
-    *some* proximity check without caring which one."""
-    for anchor in room.map.task_anchors:
-        if anchor.object_type:
-            player = room.players[player_id]
-            player.x = anchor.x
-            player.y = anchor.y
-            return
-
-
 def ready_takedowns(room: GameRoom) -> None:
     """Skip the round-start cooldown so a test can take somebody down at once."""
     for chaos_id in room.takedown_cooldowns:

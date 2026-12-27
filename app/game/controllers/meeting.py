@@ -10,7 +10,7 @@ player and flips to VERDICT, a short pause before PLAYING goes on.
 
 Public surface:
     - apply_takedown(killer_id, target_id) -> Body
-    - apply_report_body(reporter_id, body_id, rng=None)
+    - apply_report_body(reporter_id, body_id)
     - call_emergency_meeting(requesting_player_id, rng=None)
     - begin_meeting(caller_id, title, body, consume_quota): shared
       PLAYING -> MEETING transition, also used by the Scrum-Master
@@ -134,7 +134,7 @@ class MeetingController:
         room.takedown_cooldowns[killer_id] = TAKEDOWN_COOLDOWN
         return body
 
-    def apply_report_body(self, reporter_id: str, body_id: str, rng=None) -> None:
+    def apply_report_body(self, reporter_id: str, body_id: str) -> None:
         """Reporter discovers a body. Triggers a meeting that bypasses the
         war-room requirement and the per-round emergency meeting quota."""
         room = self._room

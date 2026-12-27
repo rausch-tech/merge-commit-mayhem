@@ -268,7 +268,6 @@ func _update_proximity() -> void:
 		_proximity.update(_state, players, meltdown.active)
 	interactables.nearest_task = _proximity.task_id
 	interactables.nearest_vent = _proximity.vent_id
-	interactables.nearest_panel = _proximity.panel_id
 	var progress: float = 0.0
 	if _proximity.task_id != "":
 		progress = clampf(float(_task(_proximity.task_id).get("progress", 0.0)), 0.0, 1.0)

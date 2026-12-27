@@ -18,7 +18,7 @@ from tests.bots_scene import (
 )
 
 
-def _attentive(room, name: str = "Bot1"):  # noqa: ANN001, ANN202
+def _attentive(room, name: str = "Bot1"):
     """No overlooked clues, no mix-ups, no gut feeling."""
     bot = brain(room, name)
     bot.memory.attention = 1.0
@@ -32,7 +32,7 @@ def _attentive(room, name: str = "Bot1"):  # noqa: ANN001, ANN202
     return bot
 
 
-def _crime_scene():  # noqa: ANN202
+def _crime_scene():
     room = make_room()
     bot = _attentive(room)
     spot = centre(room, "open_space")
@@ -63,7 +63,7 @@ def test_whoever_stands_at_a_found_body_is_suspicious_but_not_convicted() -> Non
     assert bot.memory.suspicion(named(room, "Mensch3").id, 10.0) == 0.0
 
 
-def _vent_scene():  # noqa: ANN202
+def _vent_scene():
     room = make_room()
     bot = _attentive(room)
     for vent in room.layout.vents.values():

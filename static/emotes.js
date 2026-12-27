@@ -42,10 +42,6 @@ export const EMOTES = [
 
 const BY_ID = new Map(EMOTES.map((e) => [e.id, e]));
 
-export function emoteById(id) {
-  return BY_ID.get(id) || null;
-}
-
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function emoteSvg(emote) {

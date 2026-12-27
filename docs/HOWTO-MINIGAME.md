@@ -8,7 +8,7 @@ Step-by-step für ein neues Mini-Game. Das Spiel hat aktuell 8 Mechanik-Patterns
 
 ## 1. Plugin-Klasse in `app/game/minigames/`
 
-Neue Datei `<task_id>_<mechanik>.py`, z.B. `app/game/minigames/diff_review.py` (für `review_pr`):
+Neue Datei `<task_id>_<mechanik>.py`, z.B. `app/game/minigames/diff_review.py` (für `review_pr`). Das Beispiel ist vereinfacht: Das echte `diff_review.py` kennt nur die Aktion `click` und ist ohne Absenden fertig, sobald beide Bugs markiert sind.
 
 ```python
 """Mini-Game für review_pr - Spot-the-Bug.
@@ -108,35 +108,76 @@ MINI_GAME_PLUGINS: dict[str, MiniGamePlugin] = {
 `app/game/tasks.py`: dem entsprechenden `TaskDefinition` das Feld `mini_game="diff_review"` geben:
 
 ```python
-(
-    TaskDefinition(
-        id="review_pr",
-        # ...
-        mini_game="diff_review",  # hier
-        category="code",
-    ),
+TaskDefinition(
+    id="review_pr",
+    # ...
+    mini_game="diff_review",  # hier
+    category="code",
 )
 ```
 
 Sobald das Feld gesetzt ist, springt `apply_task_hold_start` automatisch in den Mini-Game-Pfad statt Hold-E zu starten.
 
-## 4. Frontend-Plugin
+## 4. Frontend-Plugins
 
-`static/minigames/<plugin_id>.js` mit gleichem `id`-String. Client-side Plugin-Interface:
+Beide Clients brauchen eine Darstellung. Sie zeichnen nur `public_view()` und schicken Eingaben, passend zu den Aktionen aus Schritt 1.
 
-```js
-export const DiffReviewPlugin = {
-  id: "diff_review",
-  title: "PR-Review",
+### Godot-Client (Hauptclient)
 
-  // view ist das, was Server's public_view() zurückgibt
-  render(view, sendInput) {
-    // DOM bauen, mit sendInput("toggle", { lineId: ... }) Inputs senden
-  },
-};
+`godot-3d/scripts/minigames/<plugin_id>.gd` erbt von `MiniGameUi`:
+
+```gdscript
+extends MiniGameUi
+
+var _list: VBoxContainer
+
+
+func _build() -> void:
+	set_hint("Markiere die zwei Bugs und schick den Review ab.")
+	_list = UiKit.column(4)
+	add_child(UiKit.scroll(_list))
+
+
+# view ist das, was public_view() auf dem Server zurückgibt
+func _show_view(view: Dictionary) -> void:
+	UiKit.clear(_list)
+	# Zeilen aus view["lines"] zeichnen, Eingaben mit
+	# send("toggle", {"lineId": id}) und send("submit") schicken
 ```
 
-In `static/minigames/registry.js` registrieren - die Modal-UI lädt automatisch das passende Plugin anhand der `mini_game_id` im `mini_game_started`-Frame.
+Dann in `godot-3d/scripts/mini_game_modal.gd` in `MINI_GAME_SCRIPTS` eintragen:
+
+```gdscript
+"diff_review": preload("res://scripts/minigames/diff_review.gd"),
+```
+
+### 2D-Client
+
+`static/minigames/<plugin_id>.js` exportiert eine Renderer-Klasse:
+
+```js
+export class DiffReviewRenderer {
+  constructor(containerEl, sendInput) {
+    this.root = containerEl;
+    this.sendInput = sendInput;
+  }
+
+  // view ist das, was public_view() auf dem Server zurückgibt
+  onStart(view) {
+    this.onUpdate(view);
+  }
+
+  onUpdate(view) {
+    this.root.replaceChildren();
+    // DOM aus view.lines bauen, Eingaben mit
+    // this.sendInput("toggle", { lineId }) und this.sendInput("submit") schicken
+  }
+
+  onComplete(_success, _reason) {}
+}
+```
+
+In `static/minigames/registry.js` in `MINI_GAME_RENDERERS` unter der Plugin-Id eintragen (`diff_review: DiffReviewRenderer`). Beide Clients wählen die Darstellung anhand der `miniGameId` im `mini_game_started`-Frame.
 
 > **Frontend ≠ Source of Truth.** Es darf optimistisch rendern, aber bei `mini_game_state` (Server-Echo) muss es den Server-View nehmen, nicht den eigenen lokalen.
 
@@ -184,6 +225,8 @@ Bonus: `tests/test_minigame_concurrency.py` testet das Lifecycle-Framework (star
 - `app/game/tasks.py`: +1 LoC (`mini_game="<id>"`)
 - `static/minigames/<plugin>.js`: ~60 LoC (UI)
 - `static/minigames/registry.js`: +2 LoC
+- `godot-3d/scripts/minigames/<plugin>.gd`: ~40 LoC (UI im Hauptclient)
+- `godot-3d/scripts/mini_game_modal.gd`: +1 LoC (`preload`-Eintrag)
 - `tests/test_minigame_<plugin>.py`: ~80 LoC (5–10 Tests)
 - `tests-frontend/minigame-<plugin>.test.js`: ~30 LoC (Smoke)
 

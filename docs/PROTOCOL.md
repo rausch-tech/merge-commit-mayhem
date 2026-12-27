@@ -203,6 +203,16 @@ Nur Host, nur in LOBBY. Wechselt die für die nächste Runde verwendete Map.
 - `WRONG_PHASE`
 - `UNKNOWN_MAP` (Map-ID nicht im Registry)
 
+### `set_preferred_role`
+
+Wunschrolle für die nächste Runde, `null` heißt "egal". Der Server berücksichtigt sie beim Start nach Möglichkeit.
+
+```jsonc
+{ "type": "set_preferred_role", "payload": { "role": "qa_lead" } }
+```
+
+**Server antwortet** in der Lobby mit `lobby_state` (broadcast), wenn sich der Wunsch geändert hat. Einen Fehler gibt es nicht: Unbekannte Ids und Chaos-Rollen speichert der Server still als `null`.
+
 ### `player_input`
 
 Aktueller Tasten-Zustand (state, nicht event). Server speichert; Tick wendet ihn an.
@@ -388,6 +398,26 @@ Errors auf `cast_vote`:
 - `CANNOT_VOTE` (Voter nicht lebend)
 - `INVALID_TARGET` (Target unbekannt oder eliminiert)
 
+### `use_ability`
+
+Löst die aktive Fähigkeit der eigenen Rolle aus, einmal pro Runde und nur lebend. Welche das ist, steht in `private_role.abilityId`.
+
+```jsonc
+{ "type": "use_ability", "payload": {} }
+```
+
+Antwort: kein eigener Frame, die Wirkung steht im nächsten `game_state` und als Eintrag in `events`. `private_state.abilityUsed` wird `true`.
+
+Errors:
+
+- `WRONG_PHASE` (nur PLAYING)
+- `UNKNOWN_PLAYER`
+- `PLAYER_ELIMINATED`
+- `NO_ABILITY`
+- `ABILITY_ALREADY_USED`
+- `NOTHING_TO_REPRODUCE` (`reproduce_bug`, solange noch nichts sabotiert wurde)
+- `MELTDOWN_ACTIVE` (`standup` während der Kernschmelze)
+
 ### `mini_game_input`
 
 Spieler-Input innerhalb einer aktiven Mini-Game-Session. `action` ist plugin-spezifisch (z.B. `click`, `connect`, `stop`); der Server leitet ihn an das passende Plugin weiter, das eigene Validierung durchführt.
@@ -453,7 +483,7 @@ Nur Host, beendet die laufende Runde sofort und springt nach LOBBY zurück.
 Errors:
 
 - `NOT_HOST`
-- `WRONG_PHASE` (nur PLAYING/MEETING erlaubt)
+- `WRONG_PHASE` (nur PLAYING/MEETING/VERDICT erlaubt)
 
 ### `leave_room`
 
@@ -506,7 +536,7 @@ nur `BotManager.tick` setzt sein `input_state` statt eines WS-Clients.
 
 `rejoinToken` steht in keiner anderen Nachricht und geht nur an diesen Client. Er legt ihn neben der `playerId` ab, zeigt ihn nie an und schickt ihn nur mit `rejoin` zurück.
 
-`map` ist die volle Spielkarte als JSON - Räume, Wand-Linien, Türen, Spawn-Punkte, Task-Anker, Sabotage-Panel-Positionen, Vents, War-Room-ID. Client cachet sie für die Dauer der Session. Dazu kommt `collision`: alle Rechtecke `[x1, y1, x2, y2]`, an denen der Server Figuren aufhält. Der 3D-Client bewegt die eigene Figur damit sofort selbst (`godot-3d/scripts/fx/own_motion.gd`) und gleicht sie mit `private_state.me` ab. Entscheidend bleibt der Server.
+`map` ist die volle Spielkarte als JSON - Räume, Türen, Spawn-Punkte, Task-Anker, Sabotage-Panel-Positionen, Vents, War-Room-ID. Client cachet sie für die Dauer der Session. Dazu kommt `collision`: alle Rechtecke `[x1, y1, x2, y2]`, an denen der Server Figuren aufhält. Der 3D-Client bewegt die eigene Figur damit sofort selbst (`godot-3d/scripts/fx/own_motion.gd`) und gleicht sie mit `private_state.me` ab. Entscheidend bleibt der Server.
 
 ### `lobby_state` (broadcast)
 
@@ -550,25 +580,40 @@ Wird gesendet bei jeder Änderung: Join, Disconnect, `rejoin`, `select_map`, Rol
   "payload": {
     "role": "vibe_coder",
     "team": "chaos_agents",
-    "description": "Du bist der Vibe Coder. Sabotiere das Release...",
+    "title": "Vibe Coder",
+    "shortBlurb": "AI-Chaos • Code, CI, Vibe",
+    "description": "Du bist der Vibe Coder. Du committest direkt auf main...",
     "availableSabotages": [
       "ci_cd_red",
-      "coffee_outage",
-      "mandatory_meeting",
+      "flaky_tests",
       "merge_conflict_storm",
       "fake_customer_request",
-      "flaky_tests",
-      "lights_out",
-      "comms_outage",
       "prod_meltdown",
+    ],
+    "strengthCategories": [], // Task-Kategorien, siehe tasks[i].category
+    "weakCategories": [],
+    "abilityId": null, // z.B. "rollback", null ohne Fähigkeit
+    "abilityLabel": "",
+    "abilityHint": "",
+    "maxCoffee": 100.0,
+    "assignedTaskIds": ["review_pr", "..."], // drei persönliche Aufgaben
+    "assignedTasks": [
+      {
+        "taskId": "review_pr",
+        "title": "Pull Request reviewen",
+        "room": "open_space",
+        "category": "code",
+        "isFake": true, // true bei Chaos-Agenten: Tarn-Aufgabe
+      },
+      // ... je Eintrag in assignedTaskIds
     ],
   },
 }
 ```
 
-`availableSabotages` ist leer für `release_team`. Client zeigt Sabotage-Buttons nur wenn nicht-leer. Welche Sabotagen ein Chaos-Agent hat hängt von der Rolle ab - typischerweise alle, kann aber rollen-spezifisch beschnitten werden.
+`availableSabotages` ist leer für `release_team`. Client zeigt Sabotage-Buttons nur wenn nicht-leer. Welche Sabotagen ein Chaos-Agent hat, hängt von der Rolle ab: fünf je Chaos-Rolle.
 
-### `private_state` (privat, an alle menschlichen Spieler, jeden Tick während PLAYING und MEETING)
+### `private_state` (privat, an alle menschlichen Spieler, jeden Tick während PLAYING, MEETING und VERDICT)
 
 ```jsonc
 {
@@ -591,13 +636,13 @@ Wird gesendet bei jeder Änderung: Join, Disconnect, `rejoin`, `select_map`, Rol
 
 Jeder bekommt nur seinen eigenen Stand. `chaosMates` ist für das Release-Team immer `[]`, auch für Geister, und bei nur einem Chaos-Agenten ebenso. Ausgeschiedene Agenten bleiben in der Liste.
 
-### `game_state` (broadcast, 20 Hz während PLAYING und MEETING)
+### `game_state` (broadcast, 20 Hz während PLAYING, MEETING und VERDICT)
 
 Dieser Frame ist **per-Viewer personalisiert**. Geister sehen alles. Für Lebende gilt:
 
 | Feld      | Was Lebende bekommen                                                                                        |
 | --------- | ----------------------------------------------------------------------------------------------------------- |
-| `players` | PLAYING: sich selbst und lebende Spieler in Sicht. LOBBY, MEETING, ENDED: alle Lebenden                     |
+| `players` | PLAYING: sich selbst und lebende Spieler in Sicht. LOBBY, MEETING, VERDICT, ENDED: alle Lebenden            |
 | `bodies`  | nur Leichen in Sicht                                                                                        |
 | `roster`  | immer alle Teilnehmer, `isAlive` ist der öffentlich bekannte Stand. Ein unentdeckter Toter steht auf `true` |
 | `tasks`   | `status: "in_progress"` nur, wenn jemand Sichtbares dort arbeitet. `progress` nur der eigene                |
@@ -813,10 +858,11 @@ Win-Conditions in Reihenfolge (First-To-Fire):
 1. `pipeline_stability <= 0` → `chaos_agents`, `"Die Pipeline ist tot."`
 2. `incidents >= 100` → `chaos_agents`, `"Zu viele Incidents. Niemand weiß mehr, was läuft."`
 3. Alle Chaos-Spieler eliminiert → `release_team`, `"Alle Chaos-Agenten wurden enttarnt."`
-4. Kernschmelze abgelaufen → `chaos_agents`, `"Prod ist Lava."`
-5. Lebende Chaos-Spieler >= lebende Release-Spieler → `chaos_agents`, `"Chaos hat die Mehrheit."`
-6. `release_progress >= 100` → `release_team`, `"Release deployed."`
-7. `remaining_seconds <= 0` → `chaos_agents`, `"Das Release-Fenster ist geschlossen."`
+4. Kein Chaos-Spieler mehr im Raum → `release_team`, `"Alle Chaos-Agenten haben das Büro verlassen."`
+5. Kernschmelze abgelaufen → `chaos_agents`, `"Prod ist Lava."`
+6. Lebende Chaos-Spieler >= lebende Release-Spieler → `chaos_agents`, `"Chaos hat die Mehrheit."`
+7. `release_progress >= 100` → `release_team`, `"Release deployed."`
+8. `remaining_seconds <= 0` → `chaos_agents`, `"Das Release-Fenster ist geschlossen."`
 
 ### `mini_game_started` (privat, an den Mini-Game-Spieler)
 
@@ -993,7 +1039,7 @@ Schließt die Session - Modal soll schließen.
 | Mandatory-Meeting-Slow                               | 5 s                                                    | `app/game/sabotages.py:MEETING_DURATION`               |
 | Reconnect-Grace                                      | 30 s                                                   | `app/game/game_room.py:RECONNECT_GRACE_SECONDS`        |
 | MAX_PLAYERS                                          | 12                                                     | `app/game/game_room.py:MAX_PLAYERS`                    |
-| Multi-Chaos-Schwelle                                 | 7 Spieler → 2 Chaos                                    | `app/game/game_room.py` (Rollen-Verteilung)            |
+| Multi-Chaos-Schwelle                                 | 7 Spieler → 2, 11 → 3 Chaos                            | `app/game/game_room.py` (Rollen-Verteilung)            |
 
 ---
 
@@ -1127,6 +1173,7 @@ const WS_URL = "wss://prod-is-lava.dev/ws"
 
 var _socket = WebSocketPeer.new()
 var _player_id: String = ""
+var _rejoin_token: String = ""
 var _room_code: String = ""
 var _map: Dictionary = {}
 

@@ -1,4 +1,4 @@
-from typing import (  # noqa: UP035 (Union needed for 3.9 compat via Pydantic)
+from typing import (
     Annotated,
     Any,
     Literal,

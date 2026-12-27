@@ -401,23 +401,6 @@ h3 {
   filter: brightness(1.15);
 }
 
-#props-content .door-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 4px;
-}
-
-#props-content .door-row input {
-  width: 80px;
-}
-
-#props-content .doors-section {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #3a3f47;
-}
-
 /* Kind library --------------------------------------------------------- */
 
 #kind-library {

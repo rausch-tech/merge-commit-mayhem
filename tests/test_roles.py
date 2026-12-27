@@ -89,7 +89,6 @@ def test_chaos_preferences_silently_ignored():
     """Preferences for chaos roles never assign chaos - chaos stays random.
     'a' may or may not be chaos (picked randomly), but their preference was
     not the deciding factor - verify across many seeds."""
-    seeds_chaos = 0
     seeds_release = 0
     for seed in range(20):
         r = assign(
@@ -97,9 +96,7 @@ def test_chaos_preferences_silently_ignored():
             rng=random.Random(seed),
             preferences={"a": "vibe_coder"},
         )
-        if r["a"].team == "chaos_agents":
-            seeds_chaos += 1
-        else:
+        if r["a"].team != "chaos_agents":
             seeds_release += 1
     # Expect roughly chaos_count_for(4)/4 = 1/4 of seeds - preference didn't
     # bias the outcome (would be 100% chaos if it did).

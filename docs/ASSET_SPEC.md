@@ -25,9 +25,9 @@ Vier Konsumenten lesen die Datei live:
    unbekannte Kinds (`app/game/kinds_registry.py`).
 2. **Editor-Palette**: `static/editor/editor-kinds.js` baut die
    Tool-Palette aus dem Registry.
-3. **Browser-Renderer**: `static/render.js` zeichnet 2D-Boxen mit der
-   `browser_2d`-Style-Info.
-4. **Godot-Client**: `godot-3d/scripts/map_builder.gd` lädt die in
+3. **Browser-Renderer**: `static/furniture.js` zeichnet jedes Kind; ohne
+   eigene Zeichnung dient `browser_2d` als Fallback (farbiger Block mit Label).
+4. **Godot-Client**: `godot-3d/scripts/fx/prop_factory.gd` lädt die in
    `godot_asset` referenzierten `.gltf`-Files; fehlende Pfade fallen
    auf eine farbige Box zurück.
 
@@ -67,13 +67,14 @@ godot-3d/
     │   ├── chair_desk_A.bin
     │   ├── monitor.gltf
     │   ├── monitor.bin
+    │   ├── pictureframe_large_A.gltf
     │   └── furniturebits_texture.png
     ├── server/                       ← Server-Kinds (neu für 4.0.x)
-    │   ├── server_rack.gltf
-    │   └── monitoring_panel.gltf
+    │   ├── structure_tall.gltf
+    │   └── cargo_A.gltf
     ├── kitchen/                      ← Kitchen-Kinds (neu für 4.0.x)
-    │   ├── kitchen_counter.gltf
-    │   ├── coffee_machine.gltf
+    │   ├── kitchencounter_straight_A.gltf
+    │   ├── icecream_machine.gltf
     │   └── ...
     ├── character/
     │   └── kenney_mini/              ← 6 Player-Character-Meshes
@@ -157,9 +158,8 @@ Konsequenzen:
   einfach **0.75 Y-Units**. Schau auf `kinds.json:default_size` - die
   Werte sind in **Server-Pixeln**, multipliziert mit 0.01 ergibt die
   Footprint-Größe.
-- Charakter-Größe: Kenney Mini Characters sind klein (~30 cm raw), wir
-  scalen sie im Code auf `2.2x` damit sie ~1.7 m ergeben (siehe
-  `character.gd:CHARACTER_SCALE`). Bei eigenen Charakter-Meshes:
+- Charakter-Größe: Kenney Mini Characters sind klein, wir skalieren sie im
+  Code mit `SCALE = 1.5` (`character.gd:SCALE`). Bei eigenen Charakter-Meshes:
   liefere im finalen Maßstab, dann fällt das Scaling weg.
 
 ---
@@ -209,8 +209,7 @@ switch", den keine der 25 existierenden Kinds abdeckt):
 3. **`docs/maps.md`** Kind-Catalogue-Tabelle ergänzen (alphabetische
    Reihenfolge nach `category`).
 4. **PR aufmachen** mit beiden Änderungen + dem Mesh-File. CI läuft:
-   pytest validiert dass alle Maps weiterhin laden, prettier checked
-   die JSON.
+   pytest validiert dass alle Maps weiterhin laden.
 5. **Editor + Godot-Client picken automatisch auf**, sobald der PR
    gemerged + deployed ist. Kein zusätzlicher Code-Touch.
 
@@ -241,11 +240,10 @@ gh pr create --title "feat(assets): <kategorie> meshes" --body ...
 
 CI-Gates die für Assets relevant sind:
 
-- **prettier**: JSON-Format der `kinds.json`
 - **pytest**: `tests/test_kinds_registry.py:test_all_repo_maps_round_trip`
   prüft dass alle existierenden Maps weiterhin validieren
-- **godot-check**: Headless-Parse-Check der GDScripts (sollte
-  unbeeinflusst sein, weil keine Code-Änderungen)
+- **godot web-export**: lädt mit `scripts/godot-check.sh` headless alle
+  GDScripts und Szenen und baut den Web-Export
 
 **Asset-File-Größe:** Single-Mesh `.gltf+.bin` typisch 50–200 KB. Wenn
 ein Asset > 1 MB ist, kurz mit Sven abklären (Web-Export-Bandbreite).
@@ -293,5 +291,3 @@ im Web-Export):
 - **Backend / Schema / Editor:** Sven + Backend-Team
 - **Godot-Client / Pipeline:** Externes Godot-Team
 - **Asset-Pipeline-Entscheidung (Tier 4.0.1):** ✅ KayKit + Eigenproduktion
-- **Aktuelle Pipeline (Tier 4.0.2):** in progress, dieses Doc ist die
-  Vorab-Vereinbarung

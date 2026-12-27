@@ -21,14 +21,13 @@
   Bugfixes mit.
 - **AI-Layer (Tier 3.9):** `app/game/llm.py` (Anthropic Haiku oder lokales
   OpenAI-kompatibles), `app/game/bots/` für Bots, die jede Rolle spielen (ohne LLM lauffähig),
-  `app/game/ai_flavor.py` für LLM-styled Eventfeed-Texte + Postmortem.
+  `app/game/ai_flavor.py` für LLM-styled Last-Words + Postmortem.
 - **Architektur-Nordstern:** **Python entscheidet, der Client zeigt nur an.**
   Backend ist autoritativ für ALLEN State. Client sendet Inputs, rendert
   Snapshots. Wenn eine Idee Spiellogik in den Client drückt → zurück.
 - **Öffentliche Adresse:** https://prod-is-lava.dev. Deploy bei jedem `main`-Push:
-  GitHub Actions baut ein Docker-Image nach ghcr.io, Coolify zieht es. **Stand
-  Dezember 2026 ist der Umzug dorthin nicht abgeschlossen, Version 2 ist also
-  noch nicht öffentlich erreichbar.**
+  GitHub Actions baut ein Docker-Image nach ghcr.io, Coolify zieht es.
+  Version 2 ist dort seit dem 26.12.2026 live.
 - **Repo:** https://github.com/rausch-tech/merge-commit-mayhem · `origin/main`.
 - **Roadmap:** `docs/ROADMAP.md` ist DIE Wahrheit über Reihenfolge + Stand.
 
@@ -49,8 +48,10 @@
 │   ├── protocol.py          #   Pydantic-Modelle für Wire-Format
 │   ├── ws.py                #   ConnectionManager, eine Sendewarteschlange pro Verbindung
 │   ├── static_files.py      #   vorkomprimierte Dateien (.br/.gz), ETag, Godot-Header
+│   ├── limits.py            #   Grenzen pro Adresse, Tick-Auslastung
 │   └── game/                #   Game-Logik (server-authoritative)
 │       ├── game_room.py     #     Daten-Halter + Lifecycle, delegiert an Controller
+│       ├── game_map.py      #     Map-Modell (Pydantic), Laden, compute_walls()
 │       ├── runtime.py       #     Shared Dataclasses (TaskRuntime, Body, …)
 │       ├── controllers/     #     Domain-Logik (1 Controller pro Bereich)
 │       │   ├── tasks.py     #       Hold-E, Per-Tick-Progress, Rewards
@@ -80,7 +81,7 @@
 │       ├── roles.py         #     RoleDefinition + assign() + Speed-Multipliers
 │       ├── tasks.py         #     TaskDefinition + Konstanten
 │       ├── sabotages.py     #     SabotageDefinition + Object-Type-Mapping
-│       ├── ai_flavor.py     #     LLM-styled Eventfeed-Texte + Postmortem
+│       ├── ai_flavor.py     #     LLM-styled Last-Words + Postmortem
 │       ├── voting.py        #     Tally + Skip-Resolution
 │       ├── walls.py         #     Wand-Rechtecke + AABB-Kollision
 │       ├── room_code.py     #     4-Buchstaben-Codes
@@ -106,12 +107,12 @@
 │   │   ├── fx/              #     Welt: Wände, Licht, Sicht, Effekte
 │   │   ├── ui/              #     Oberfläche: Lobby, HUD-Teile, Meeting, Ende
 │   │   ├── audio/           #     Autoload Sfx + Musik
-│   │   ├── kinds_loader.gd  #     Async HTTP-Fetch für /api/kinds + /api/maps/<id>
+│   │   ├── kinds_loader.gd  #     Async HTTP-Fetch für /api/kinds
 │   │   ├── ws_client.gd     #     WebSocketPeer-Wrapper, leitet HTTP-Base aus WS-URL ab
 │   │   └── minigames/       #     alle 8 Mini-Games
 │   ├── scenes/              #   .tscn-Files
 │   ├── assets/              #   KayKit + Kenney CC0 (siehe ASSET_LICENSE.md)
-│   └── maps/                #   Lokal-Kopien als Offline-Fallback (Server gewinnt)
+│   └── maps/                #   Kopien für Demo-Szenen + Client-Test, nur kinds.json ist auch Offline-Fallback
 ├── tests/                   # pytest
 │   └── conftest.py          #   snap_to_object_for_sabotage Helper
 ├── tests-frontend/          # vitest (happy-dom)
@@ -167,7 +168,7 @@ npx --yes prettier@3.3.3 --write  'static/**/*.{js,css,html}' '*.md' 'docs/**/*.
 uv run python scripts/simulate_rounds.py --players 6 --rounds 60
 
 # Performance baseline
-PYTHONPATH=. uv run python scripts/perf_baseline.py
+uv run python scripts/perf_baseline.py
 
 # Image lokal bauen (Smoke-Test und Deploy: docs/DEPLOY.md)
 scripts/godot-web-export.sh && docker build -t mcm:local .
@@ -204,12 +205,12 @@ Diese Jobs laufen auf jedem Push/PR, Publish und Deploy nur auf `main`:
    `warn_unreachable`, `warn_unused_ignores`. Mini-Game-Plugins sind dict-shape-
    heavy und haben einen eigenen Override mit gelockerten Codes.
 5. **`prettier`**: `npx --yes prettier@3.3.3 ...`. **Version-Pin ist kritisch** -
-   Prettier 3.3 vs 4.0 formatieren Markdown-Tabellen unterschiedlich. Lokal
+   eine neuere Version formatiert Markdown-Tabellen anders als 3.3.3. Lokal
    wenn du Prettier hast, immer mit `prettier@3.3.3` aufrufen, sonst CI rot.
-6. **`godot --check-only`**: `scripts/godot-check.sh`. Headless-Godot prüft
-   alle GDScripts in `godot-3d/scripts/` und schlägt fehl, wenn eins nicht lädt.
-   Eigener Workflow, läuft nur bei Änderungen an `godot-3d/`. Plus **`godot web-export`** baut
-   den Web-Export und mountet ihn im Test-Server.
+6. **`godot web-export`**: `scripts/godot-check.sh` lädt headless alle GDScripts und
+   Szenen und schlägt fehl, wenn eins nicht lädt. Danach laufen die Client-Regeln
+   (`godot-3d/tests/client_rules_test.gd`). Zum Schluss baut der Job den Web-Export und
+   legt ihn als Artifact für das Docker-Image ab.
 7. **`docker image (build + smoke test)`**: baut das Image samt Web-Export und
    lässt `scripts/deploy_smoke.py` gegen den laufenden Container laufen.
 8. **`push image to ghcr.io`** und **`deploy via Coolify`**: nur auf
@@ -217,9 +218,8 @@ Diese Jobs laufen auf jedem Push/PR, Publish und Deploy nur auf `main`:
    GitHub-Secrets `COOLIFY_WEBHOOK_URL` und `COOLIFY_TOKEN`, sonst wird er mit
    Hinweis übersprungen.
 
-Der Deploy läuft erst, wenn Coolify, DNS und die beiden Secrets eingerichtet sind
-(Schritte in `docs/DEPLOY.md`). Bis dahin zeigt https://prod-is-lava.dev nicht
-diesen Stand. Jeder Deploy startet den Server neu und beendet laufende Runden.
+Der Deploy läuft automatisch nach jedem grünen `main`-Push (Details:
+`docs/DEPLOY.md`). Jeder Deploy startet den Server neu und beendet laufende Runden.
 
 ---
 
@@ -232,7 +232,9 @@ diesen Stand. Jeder Deploy startet den Server neu und beendet laufende Runden.
 - Client schickt `player_input`, `task_hold_start`, `trigger_sabotage`,
   `cast_vote`, `mini_game_input` etc. → Server validiert → Server tickt → Server
   broadcastet `game_state`.
-- Clients interpolieren zwischen Snapshots. Keine Prediction.
+- Clients interpolieren zwischen Snapshots. Nur der Godot-Client bewegt die eigene
+  Figur sofort (`fx/own_motion.gd`) und gleicht sie mit `private_state.me` ab;
+  entscheidend bleibt der Server.
 - Tick-Frequenz: **20 Hz** (50 ms). Messwerte: `docs/ARCHITECTURE.md`.
 - Der Tick wartet nie auf einen Socket: langsame Clients überspringen Snapshots.
 
@@ -261,8 +263,8 @@ diesen Stand. Jeder Deploy startet den Server neu und beendet laufende Runden.
 
 - Maps liegen als JSON unter `maps/*.json`, Pydantic validiert beim Server-
   Start. Standard-Map: `maps/office_complex.json` (6400×3800 px, 13 Räume).
-- Rooms · WallLines (mit Door-Cuts) · SpawnPoints · TaskAnchors (mit
-  `objectType` für Tier 2.7) · SabotagePanels · Vents · `warRoomId`.
+- Rooms · Doors (Wände leitet der Server aus Räumen und Türen ab) · SpawnPoints ·
+  TaskAnchors (mit `objectType` für Tier 2.7) · SabotagePanels · Vents · `warRoomId`.
 - Editor unter `/editor` produziert dasselbe JSON-Schema (siehe `docs/maps.md`).
 
 ### Mini-Game-Framework (Tier 3 + 3.7)
@@ -305,7 +307,7 @@ diesen Stand. Jeder Deploy startet den Server neu und beendet laufende Runden.
 
 ### Phasen
 
-`LOBBY → PLAYING → MEETING → PLAYING → … → ENDED → LOBBY` (via Host).
+`LOBBY → PLAYING → MEETING → VERDICT → PLAYING → … → ENDED → LOBBY` (via Host).
 
 ### Rollen (Tier 3.5)
 
@@ -334,7 +336,7 @@ wird silently ignoriert (Geheimhaltung).
   Lava kommen 8 pro Sekunde dazu.
 - < 15 → Speed-Penalty + Movement-Slowdown. ≥ 80 → Task-Bonus.
 - Refill: `refill_coffee`-Task (eigene + Splash für Nachbarn) · Coffee-Run-
-  Ability (Caffeine Collector) · `coffee_outage`-Sabotage halbiert alle.
+  Ability (Caffeine Collector) · `coffee_outage`-Sabotage begrenzt alle auf 40 % ihrer Max-Energy.
 - Globaler `coffee_level` ist davon unabhängig - Team-Indicator + Sabotage-
   Trigger für Slack-Down-blockiert-State.
 
@@ -400,7 +402,7 @@ Kaffeemaschine, Most Suspicious Innocent), `postmortem` (LLM-styled Text aus
 - **Worktrees** unter `.worktrees/<branch-basename>/` - per `.gitignore`
   ausgeschlossen.
 - **Commit-Style:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`,
-  `test:`, `refactor:`). Body in Hereing per `git commit -m "$(cat <<'EOF' …)"`.
+  `test:`, `refactor:`). Body per Heredoc: `git commit -m "$(cat <<'EOF' …)"`.
 - **Co-author-Trailer:** Bei AI-generierten Commits  
   `Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>`  
   am Ende des Commit-Bodies.
@@ -438,7 +440,7 @@ Kaffeemaschine, Most Suspicious Innocent), `postmortem` (LLM-styled Text aus
 
 ### `prettier@3.3.3` ist gepinnt
 
-Lokal frisches `npx prettier` zieht v4 → reformat-diff bei Markdown-Tabellen
+Lokal frisches `npx prettier` zieht eine neuere Version → reformat-diff bei Markdown-Tabellen
 → CI rot. **Immer mit `--yes prettier@3.3.3` aufrufen** (siehe Commands oben).
 
 ### `coffee_level` (global) vs. `coffee_energy` (per-Player)
@@ -473,7 +475,7 @@ auf-locken - wir wollen den Gate-Test grün halten.
 
 Backwards-compat: Maps mit _zero_ typed Anchors fallen zur „from-anywhere"-
 Sabotage zurück. Editor-Maps (im Browser gebaut) brechen also nicht.
-`_map_has_typed_anchors()` ist die Gate-Funktion.
+`has_typed_anchors()` in `app/game/controllers/sabotages.py` ist die Gate-Funktion.
 
 ### Movement-Speed-Multiplier ist nur Penalty
 
@@ -556,7 +558,7 @@ only) · `mini_game_completed` (Owner-only) ·
 
 ### Wichtige Felder im `game_state.payload`
 
-- `phase` (`lobby`/`playing`/`meeting`/`ended`)
+- `phase` (`lobby`/`playing`/`meeting`/`verdict`/`ended`)
 - `players[]`, `bodies[]`: nur was der Empfänger sieht. `roster[]`: alle, mit Namen
 - `meltdown` (Countdown, Hotfix-Punkte, geflutete Räume) oder `null`
 - `tasks[]` mit `objectType`, `category`
@@ -590,8 +592,7 @@ only) · `mini_game_completed` (Owner-only) ·
 7. **Tests:** `uv run pytest && npx vitest run`.
 8. **Commit** mit conventional Prefix + Co-Author-Trailer wenn AI-generiert.
 9. **Pause vor Push.** User fragen: "OK zum Push und Live-Deploy?".
-10. **Nach Merge auf main:** `scripts/deploy_smoke.py` gegen die öffentliche Adresse
-    (sobald der Umzug fertig ist, siehe `docs/DEPLOY.md`).
+10. **Nach Merge auf main:** `scripts/deploy_smoke.py` gegen die öffentliche Adresse.
     Roadmap-Eintrag updaten (`✅ done`).
 
 ---

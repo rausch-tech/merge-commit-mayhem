@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "happy-dom": "^20.9.0",
-    "prettier": "^3.3.3",
+    "prettier": "3.3.3",
     "vitest": "^4.1.6"
   }
 }

@@ -9,7 +9,6 @@ const MAX_HEIGHT: float = 0.80
 const MIN_HEIGHT: float = 0.40
 const LINE_GAP: float = 0.42          # share of the letter height
 const FONT_SIZE: int = 48
-const S: float = Protocol.WORLD_SCALE
 # Objects hide the floor behind them: height of the object times this.
 const SHADOW: float = 0.66
 

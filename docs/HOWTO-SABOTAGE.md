@@ -46,7 +46,7 @@ Empfohlen: in `maps/office_complex.json` (Standard-Map) und den anderen Maps ein
 
 Legacy-Pfad: `taskAnchor`-Eintrag mit `objectType` setzen (für Maps ohne MapObjects).
 
-`docs/maps.md` listet alle aktuell genutzten `objectType`-Werte und Asset-Mappings.
+Die aktuell genutzten `objectType`-Werte stehen in [`PROTOCOL.md`](PROTOCOL.md) (`tasks[i].objectType`), die Asset-Zuordnung in [`maps.md`](maps.md).
 
 ## 4. Frontend-Button
 

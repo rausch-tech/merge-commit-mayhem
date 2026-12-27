@@ -28,10 +28,6 @@ function effectiveVolume() {
   return _muted ? 0 : _volume;
 }
 
-export function getVolume() {
-  return _volume;
-}
-
 export function setVolume(v) {
   if (!Number.isFinite(v)) return;
   _volume = Math.max(0, Math.min(1, v));
@@ -40,10 +36,6 @@ export function setVolume(v) {
   } catch {
     /* ignore */
   }
-}
-
-export function isMuted() {
-  return _muted;
 }
 
 export function setMuted(b) {

@@ -70,7 +70,7 @@ def test_load_map_raises_on_missing_required_field():
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
         json.dump(minimal, f)
         tmp_path = Path(f.name)
-    with pytest.raises((Exception,)):  # noqa: B017 - multiple validation paths can throw
+    with pytest.raises((Exception,)):  # multiple validation paths can throw
         load_map(tmp_path)
 
 
@@ -95,7 +95,7 @@ def test_load_map_raises_on_extra_field_in_room():
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
         json.dump(data, f)
         tmp_path = Path(f.name)
-    with pytest.raises((Exception,)):  # noqa: B017 - multiple validation paths can throw
+    with pytest.raises((Exception,)):  # multiple validation paths can throw
         load_map(tmp_path)
 
 

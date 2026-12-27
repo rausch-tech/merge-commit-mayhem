@@ -8,8 +8,8 @@
 //
 // Asset strategy:
 //   - Floors per room as flat PlaneGeometry tinted by room.color
-//   - Walls auto-derived from doors (mirrors render.js:computeWallsClient,
-//     which itself mirrors app/game/game_map.compute_walls)
+//   - Walls auto-derived from doors (map-geometry.js:computeWalls,
+//     which mirrors app/game/game_map.compute_walls)
 //   - mapObjects: GLTFLoader for kinds with staged meshes (desk,
 //     chair_desk, monitor); coloured BoxGeometry fallback for the rest
 //   - taskAnchors as small floating yellow diamonds
@@ -24,25 +24,19 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { kindBrowser2d, kindGodotAsset } from "/static/kinds.js";
+import { computeWalls } from "/static/map-geometry.js";
 
 const WORLD_SCALE = 0.01;
 const WALL_HEIGHT = 2.6;
-const WALL_THICKNESS = 0.12;
 const FLOOR_THICKNESS = 0.02;
 const PLAYER_HEIGHT = 1.7;
 const PLAYER_RADIUS = 0.35;
-
-// Mirrors app/game/game_map.py WALL_THICKNESS for the auto-derived walls
-// (server-pixels). Used by computeWallsLocal which is a verbatim copy of
-// render.js:computeWallsClient - duplicated here to keep this module
-// self-contained without exporting from render.js.
-const WALL_THICKNESS_SERVER_PX = 8;
 
 // Godot publishes GLTF paths as ``res://assets/...``. The browser preview
 // serves them under ``/assets/3d/...`` (FastAPI mount on godot-3d/assets).
 // One small string swap, kept inline so the kinds.json schema stays
 // uniform across all consumers.
-const GODOT_RES_PREFIX = "res://";
+const GODOT_RES_PREFIX = "res://assets/";
 const BROWSER_ASSET_PREFIX = "/assets/3d/";
 
 function godotAssetToBrowserUrl(godotAsset) {
@@ -76,106 +70,6 @@ const KIND_FALLBACK_HEIGHT = {
   mug: 0.12,
   lamp_desk: 0.5,
 };
-
-const ROOM_TINT_OVERRIDE = {
-  open_space: 0x6b7a96,
-  meeting_room: 0x807395,
-  kitchen: 0x9c7e58,
-  server_room: 0x537090,
-  war_room: 0x538595,
-  legacy_basement: 0x6b8a6b,
-};
-
-// --- Wall auto-derive (mirrors render.js:computeWallsClient) --------------
-
-function computeWallsLocal(map) {
-  if (!map || !Array.isArray(map.rooms)) return [];
-  const rooms = map.rooms;
-  const doors = Array.isArray(map.doors) ? map.doors : [];
-  const mapW = map.size?.width ?? 0;
-  const mapH = map.size?.height ?? 0;
-  const out = [];
-  const processed = new Set();
-
-  const wallRect = (axis, edgePos, segStart, segEnd) =>
-    axis === "x"
-      ? [edgePos - WALL_THICKNESS_SERVER_PX, segStart, edgePos + WALL_THICKNESS_SERVER_PX, segEnd]
-      : [segStart, edgePos - WALL_THICKNESS_SERVER_PX, segEnd, edgePos + WALL_THICKNESS_SERVER_PX];
-
-  const isMapEdge = (axis, edgePos) =>
-    axis === "x" ? edgePos === 0 || edgePos === mapW : edgePos === 0 || edgePos === mapH;
-
-  const intervalSubtract = (start, end, cutouts) => {
-    if (start >= end) return [];
-    if (!cutouts.length) return [[start, end]];
-    const clipped = cutouts
-      .map(([a, b]) => [Math.max(a, start), Math.min(b, end)])
-      .filter(([a, b]) => a < b)
-      .sort((p, q) => p[0] - q[0]);
-    const result = [];
-    let cursor = start;
-    for (const [a, b] of clipped) {
-      if (a > cursor) result.push([cursor, a]);
-      cursor = Math.max(cursor, b);
-    }
-    if (cursor < end) result.push([cursor, end]);
-    return result;
-  };
-
-  const edgeOverlap = (other, axis, edgePos, start, end) => {
-    if (axis === "x") {
-      if (other.x !== edgePos && other.x + other.width !== edgePos) return null;
-      const a = Math.max(start, other.y);
-      const b = Math.min(end, other.y + other.height);
-      return a < b ? [a, b] : null;
-    }
-    if (other.y !== edgePos && other.y + other.height !== edgePos) return null;
-    const a = Math.max(start, other.x);
-    const b = Math.min(end, other.x + other.width);
-    return a < b ? [a, b] : null;
-  };
-
-  for (const room of rooms) {
-    const edges = [
-      ["y", room.y, room.x, room.x + room.width],
-      ["y", room.y + room.height, room.x, room.x + room.width],
-      ["x", room.x, room.y, room.y + room.height],
-      ["x", room.x + room.width, room.y, room.y + room.height],
-    ];
-    for (const [axis, edgePos, start, end] of edges) {
-      const sharedList = [];
-      for (const other of rooms) {
-        if (other.id === room.id) continue;
-        const ovl = edgeOverlap(other, axis, edgePos, start, end);
-        if (ovl) sharedList.push([other.id, ovl]);
-      }
-      for (const [otherId, ovl] of sharedList) {
-        const pairKey = [room.id, otherId].sort();
-        const key = `${axis}|${edgePos}|${pairKey[0]}|${pairKey[1]}|${ovl[0]}|${ovl[1]}`;
-        if (processed.has(key)) continue;
-        processed.add(key);
-        const cutouts = [];
-        for (const door of doors) {
-          const dPair = [door.betweenRoomA, door.betweenRoomB].sort();
-          if (dPair[0] !== pairKey[0] || dPair[1] !== pairKey[1]) continue;
-          if (door.position < ovl[0] || door.position > ovl[1]) continue;
-          const half = Math.floor((door.width ?? 240) / 2);
-          cutouts.push([door.position - half, door.position + half]);
-        }
-        for (const [segStart, segEnd] of intervalSubtract(ovl[0], ovl[1], cutouts)) {
-          out.push(wallRect(axis, edgePos, segStart, segEnd));
-        }
-      }
-      if (!isMapEdge(axis, edgePos)) {
-        const sharedCuts = sharedList.map(([, ovl]) => ovl);
-        for (const [segStart, segEnd] of intervalSubtract(start, end, sharedCuts)) {
-          out.push(wallRect(axis, edgePos, segStart, segEnd));
-        }
-      }
-    }
-  }
-  return out;
-}
 
 // --- Three.js scene wrapper ------------------------------------------------
 
@@ -331,7 +225,7 @@ export class MapPreview3D {
   }
 
   _buildWalls(map) {
-    const walls = computeWallsLocal(map);
+    const walls = computeWalls(map);
     for (const [x1, y1, x2, y2] of walls) {
       const w = (x2 - x1) * WORLD_SCALE;
       const d = (y2 - y1) * WORLD_SCALE;

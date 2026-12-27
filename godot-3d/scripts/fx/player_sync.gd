@@ -98,9 +98,3 @@ func was_just_at(player_name: String, at: Vector3) -> bool:
 		if ch.player_name == player_name and ch.fade > 0.05 and (ch.leaving or not ch.is_alive):
 			return ch.position.distance_to(at) < 1.6
 	return false
-
-func name_of(id: String) -> String:
-	if roster.has(id):
-		return str(roster[id].get("name", "?"))
-	var ch: Character = characters.get(id)
-	return ch.player_name if ch != null else "?"

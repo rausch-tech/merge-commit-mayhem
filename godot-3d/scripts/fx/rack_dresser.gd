@@ -5,7 +5,6 @@ extends RefCounted
 # floor, cable trays above the racks and the mist seeds. Derived from the map
 # objects, purely decorative, nothing blocks.
 
-const S: float = Protocol.WORLD_SCALE
 const COLD: Color = Color(0.12, 0.72, 1.0)
 const HOT: Color = Color(1.0, 0.30, 0.06)
 const REACH: float = 2.05            # racks closer than this form one row

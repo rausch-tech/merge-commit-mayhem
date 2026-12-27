@@ -13,10 +13,6 @@ export function godotAvailable() {
   return _probe;
 }
 
-export function resetProbe() {
-  _probe = null;
-}
-
 export function inviteUrl(origin, roomCode, has3d) {
   return `${origin}${has3d ? "/godot/" : "/play"}?room=${encodeURIComponent(roomCode)}`;
 }

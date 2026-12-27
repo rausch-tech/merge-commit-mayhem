@@ -6,7 +6,6 @@ extends VBoxContainer
 
 var room_namer: Callable = Callable()
 var room_at: Callable = Callable()
-var player_lookup: Callable = Callable()
 
 var _alarm: PanelContainer
 var _alarm_title: Label

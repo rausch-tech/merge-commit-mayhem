@@ -27,14 +27,13 @@ pythonpath = ["."]
 
 [tool.coverage.run]
 source = ["app/game"]
-# main.py is the WS layer — TestClient-driven coverage of it is brittle
+# main.py is the WS layer: TestClient-driven coverage of it is brittle
 # and lives in test_ws_protocol.py. The CI gate cares about the domain
 # layer (controllers + game_room + plugins) being well-tested.
 
 [tool.coverage.report]
-# Slice 6 baseline: 92% on app/game/. The 88% floor leaves a small
-# buffer for edits that touch hot paths without immediately bumping a
-# matching test.
+# The 88% floor leaves a buffer below the actual coverage for edits that
+# touch hot paths without immediately bumping a matching test.
 fail_under = 88
 show_missing = true
 skip_covered = false
@@ -45,7 +44,7 @@ exclude_lines = [
 ]
 
 [tool.mypy]
-# Tightened in Slice 6 — runs against app/ on every PR. Strict mode is
+# Tightened in Slice 6: runs against app/ on every PR. Strict mode is
 # the eventual goal; current baseline keeps the moderate set so the
 # initial wave is just real bugs, not annotation churn.
 python_version = "3.12"

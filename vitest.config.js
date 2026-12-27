@@ -1,6 +1,5 @@
-// Tier 0.3 — Frontend smoke tests. Runs every static/*.js module under
-// happy-dom so canvas/document/window are available without spinning up a
-// real browser.
+// Frontend tests, run under happy-dom so canvas/document/window are
+// available without a real browser.
 export default {
   test: {
     environment: "happy-dom",

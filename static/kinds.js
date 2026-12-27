@@ -15,7 +15,6 @@
 //   await ensureKindsLoaded();         // production: trigger at boot
 //   seedKinds(rawRegistry);            // tests: synchronously inject
 //   kindBrowser2d("desk").fill;        // any consumer can lookup
-//   isLoaded();                        // tolerate render-before-fetch
 //
 // Failure mode: a network error keeps `_registry` null. Renderers should
 // fall back to a neutral placeholder rather than crash; the next
@@ -51,17 +50,6 @@ export function seedKinds(registry) {
   _registry = registry;
 }
 
-/** Reset the cache. Tests use this to isolate state between cases. */
-export function clearKinds() {
-  _registry = null;
-  _loadPromise = null;
-}
-
-/** True iff a registry is in the cache (fetched or seeded). */
-export function isLoaded() {
-  return _registry !== null;
-}
-
 /** Iterable over [kindName, definition] entries, excluding the `_meta` block. */
 export function kindEntries() {
   if (!_registry) return [];
@@ -83,25 +71,4 @@ export function kindBrowser2d(name) {
 /** Godot-side asset path (res://…) or null when the kind isn't staged. */
 export function kindGodotAsset(name) {
   return kindByName(name)?.godot_asset || null;
-}
-
-/** [width_px, height_px] default placement size, or [50,50] fallback. */
-export function kindDefaultSize(name) {
-  return kindByName(name)?.default_size || [50, 50];
-}
-
-/** Server-side default for blocks_movement; true for safety when unknown. */
-export function kindBlocksMovement(name) {
-  const e = kindByName(name);
-  return e?.blocks_movement ?? true;
-}
-
-/** Editor-palette display label, falls back to the kind name. */
-export function kindLabel(name) {
-  return kindByName(name)?.label || name || "";
-}
-
-/** Editor-palette grouping (Workstation/Server/Meeting/…). */
-export function kindCategory(name) {
-  return kindByName(name)?.category || "Misc";
 }

@@ -21,8 +21,8 @@ Bevor du loslegst:
 | ---------------------- | --------------------------------------------- | ------------------------------------------------------------------------- |
 | **Bug-Report**         | GitHub Issues                                 | Schritte zur Reproduktion, was erwartet, was gesehen                      |
 | **Doku-Verbesserung**  | `docs/*.md`                                   | Tippfehler, unklare Stellen, fehlende Beispiele                           |
-| **Neue Task-Idee**     | GitHub Issue mit Label `task-idea`            | Titel, Raum, Reward-Vorschlag, lustige Beschreibung                       |
-| **Neue Sabotage-Idee** | GitHub Issue mit Label `sabotage-idea`        | Effekt, Cooldown, Repair-Mechanik, lustige Beschreibung                   |
+| **Neue Task-Idee**     | GitHub Issue (Vorlage Feature Request)        | Titel, Raum, Reward-Vorschlag, lustige Beschreibung                       |
+| **Neue Sabotage-Idee** | GitHub Issue (Vorlage Feature Request)        | Effekt, Cooldown, Repair-Mechanik, lustige Beschreibung                   |
 | **Neue Map**           | `maps/<name>.json` - Schema in `docs/maps.md` | Im Browser-Editor (`/editor`) zeichnen, als JSON herunterladen, committen |
 
 ### Mittel

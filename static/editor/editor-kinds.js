@@ -15,7 +15,7 @@
 // Tests call _seedFromRegistryForTests() with a registry read from
 // disk so they don't need a real /api/kinds endpoint.
 
-import { ensureKindsLoaded, kindEntries, seedKinds, clearKinds } from "/static/kinds.js";
+import { ensureKindsLoaded, kindEntries, seedKinds } from "/static/kinds.js";
 
 // Mutable exports - populated in-place by _populateFromRegistry.
 // Importers hold the same array/Map identity across the editor lifetime.
@@ -46,14 +46,6 @@ export async function initKindsCatalogue() {
 export function _seedFromRegistryForTests(registry) {
   seedKinds(registry);
   _populateFromRegistry();
-}
-
-/** Test-only: drop everything so the next test gets a clean slate. */
-export function _clearForTests() {
-  clearKinds();
-  KIND_CATALOGUE.length = 0;
-  KIND_BY_NAME.clear();
-  KIND_CATEGORIES.length = 0;
 }
 
 function _populateFromRegistry() {

@@ -11,7 +11,7 @@ Dieses Dokument ist der **eine** Plan. Es ist die Wahrheit über den Stand und d
 |              |                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------- |
 | **Repo**     | https://github.com/rausch-tech/merge-commit-mayhem (public seit 2026-05-15)                                      |
-| **Version**  | 2 ("Prod ist Lava"), auf dem Branch `feat/prod-is-lava-2`, noch nicht veröffentlicht                             |
+| **Version**  | 2 ("Prod ist Lava"), auf `main`, live                                                                            |
 | **Adresse**  | https://prod-is-lava.dev, 3D-Client unter `/godot/`, 2D-Client unter `/play`. Live seit dem 26.12.2026.          |
 | **Tests**    | rund 1000 Backend- und 180 Frontend-Tests grün, rund 95 % Coverage auf `app/game/`                               |
 | **Stack**    | Python 3.12 + FastAPI + WebSockets, Godot 4.6 (WebGL 2), Vanilla JS + Canvas, Three.js nur im Editor             |
@@ -19,7 +19,7 @@ Dieses Dokument ist der **eine** Plan. Es ist die Wahrheit über den Stand und d
 
 **Was spielbar ist:** 4 bis 12 Spieler, Menschen und Bots gemischt, vier Maps, 5 + 3 Rollen, 8 Aufgaben mit Minispiel, 9 Sabotagen samt Kernschmelze, Sicht mit Wänden, Take-Down, Schächte, Meetings mit Chat, Geister, Endscreen mit Auszeichnungen. Eine Solo-Runde gegen Bots startet mit einem Klick.
 
-**Was noch niemand geprüft hat:** eine Runde mit mehreren echten Menschen in Version 2, die Bildrate auf echter Grafikhardware und auf Handys, Safari und iOS, der Klang mit menschlichen Ohren, und wie viele Runden der Zielserver trägt (Entwicklerrechner: 25).
+**Was noch niemand geprüft hat:** eine Runde mit mehreren echten Menschen in Version 2, die Bildrate auf Handys und, nach der letzten Optimierung, noch einmal auf Laptops, Safari und iOS, der Klang mit menschlichen Ohren, und wie viele Runden der Zielserver trägt (Entwicklerrechner: 25).
 
 ---
 
@@ -102,18 +102,18 @@ Design und Vertrag: [`superpowers/specs/2026-12-26-prod-is-lava-2-design.md`](su
 
 **Pattern (geblueprintet durch Tier 3.8.7):** JSON unter `maps/<thing>.json` als single source of truth → Pydantic-Registry-Modul (`app/game/<thing>_registry.py`) mit fail-loud loader → `GET /api/<thing>` Endpoint → Pydantic-field_validator gegen Registry + Frontend liest dynamisch. Tests lesen die produktive JSON von disk + seed via `_seedFromRegistryForTests`. Drift-resistant per Konstruktion.
 
-| #   | Was                                                                                                                                                                                                                                            | Aufwand  |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| 6.1 | **Tasks aus JSON** (`maps/tasks.json` o.ä.) - Reward-Werte, Räume, Dauern, Mini-Game-Bindung. Folgt dem 3.8.7-Pattern.                                                                                                                         | 1 Tag    |
-| 6.2 | **Sabotagen aus JSON** (`maps/sabotages.json`) - Cooldown, Effekte, allowed_trigger_object_types. Folgt dem 3.8.7-Pattern.                                                                                                                     | 1 Tag    |
-| 6.3 | **Rollen aus JSON** (`maps/roles.json`) - Team, Description, available_sabotages, Spezial-Fähigkeiten, Stärken/Schwächen-Kategorien. Folgt dem 3.8.7-Pattern.                                                                                  | 1.5 Tage |
-| 6.4 | **Eventtexte aus JSON** (`event_texts.json`) - Pool pro Event-Typ, zufällig                                                                                                                                                                    | 0.5 Tag  |
-| 6.5 | **Map-Editor Phase 2**: durch Tier 3.8 vorgezogen: Live-Preview (Server-Save → sofort spielbar), Validation-Strip, 3D-Vorschau                                                                                                                 | done     |
-| 6.6 | **Map-Browser**: `GET /api/maps` + Editor-Modal listet alle Karten + lädt direkt; Hot-Reload via Registry-Reload nach Save                                                                                                                     | done     |
-| 6.7 | **Erweiterte Rollen**: Data Wizard, Consultant, Shadow Admin, Incident Commander, Caffeine Collector, Bug Squasher, Legacy Oracle, Scrum Master mit Spezial-Fähigkeiten (Auto-Fix Bot, Distract, Speed Boost, Coffee Run, Scan Logs, Rollback) | 2 Wochen |
-| 6.8 | **Insider-Gags + Memes**: kuratiert von Sven + Team, im Pool                                                                                                                                                                                   | ongoing  |
+| #   | Was                                                                                                                                                           | Aufwand  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 6.1 | **Tasks aus JSON** (`maps/tasks.json` o.ä.) - Reward-Werte, Räume, Dauern, Mini-Game-Bindung. Folgt dem 3.8.7-Pattern.                                        | 1 Tag    |
+| 6.2 | **Sabotagen aus JSON** (`maps/sabotages.json`) - Cooldown, Effekte, allowed_trigger_object_types. Folgt dem 3.8.7-Pattern.                                    | 1 Tag    |
+| 6.3 | **Rollen aus JSON** (`maps/roles.json`) - Team, Description, available_sabotages, Spezial-Fähigkeiten, Stärken/Schwächen-Kategorien. Folgt dem 3.8.7-Pattern. | 1.5 Tage |
+| 6.4 | **Eventtexte aus JSON** (`event_texts.json`) - Pool pro Event-Typ, zufällig                                                                                   | 0.5 Tag  |
+| 6.5 | **Map-Editor Phase 2**: durch Tier 3.8 vorgezogen: Live-Preview (Server-Save → sofort spielbar), Validation-Strip, 3D-Vorschau                                | done     |
+| 6.6 | **Map-Browser**: `GET /api/maps` + Editor-Modal listet alle Karten + lädt direkt; Hot-Reload via Registry-Reload nach Save                                    | done     |
+| 6.7 | **Erweiterte Rollen**: Data Wizard, Incident Commander, Bug Squasher, Legacy Oracle mit Spezial-Fähigkeiten (Auto-Fix Bot, Distract, Speed Boost, Scan Logs)  | 2 Wochen |
+| 6.8 | **Insider-Gags + Memes**: kuratiert von Sven + Team, im Pool                                                                                                  | ongoing  |
 
-**Done-Kriterium:** Person ohne Code-Wissen kann eine neue Sabotage via Pull-Request beitragen. `docs/CONTRIBUTING.md` reicht aus dafür.
+**Done-Kriterium:** Person ohne Code-Wissen kann eine neue Sabotage via Pull-Request beitragen. `CONTRIBUTING.md` reicht aus dafür.
 
 ### Tier 7: Live-Service-Phase
 
@@ -135,17 +135,15 @@ Diese Tier ist absichtlich vage - was hier passiert hängt davon ab wie das Game
 
 **Direkt als nächstes, in dieser Reihenfolge:**
 
-1. **Automatischen Deploy einschalten:** Secret `COOLIFY_TOKEN` setzen (Token nur mit Deploy-Recht), Webhook-Adresse steht schon. Schritte in [`DEPLOY.md`](DEPLOY.md).
-2. **Runde mit echten Menschen** im Godot-Client: Balance, Verständlichkeit, Fehler. Bisher kennt Version 2 nur Tests, Simulationen und Bots.
-3. **Auf echter Hardware messen:** Bildrate am Laptop und auf dem Handy, Safari, Ton. Außerdem, wie viele Räume ein Server trägt.
-4. **Nachziehen, was dabei auffällt.** Erst danach neue Inhalte.
+1. **Runde mit echten Menschen** im Godot-Client: Balance, Verständlichkeit, Fehler. Bisher kennt Version 2 nur Tests, Simulationen und Bots.
+2. **Auf echter Hardware messen:** Bildrate auf dem Handy und nach der letzten Optimierung noch einmal am Laptop, Safari und iOS, Ton. Außerdem, wie viele Räume ein Server trägt.
+3. **Nachziehen, was dabei auffällt.** Erst danach neue Inhalte.
 
 **Nächste Idee:** eine neue Karte, frei angelehnt an ein echtes Büro. Sie soll sich vertraut anfühlen, aber erfunden sein: Grundriss und Räume werden nur nachempfunden. Pläne, Fotos, Adressen und Details des Vorbilds gehören nicht in dieses öffentliche Repo.
 
 **Jederzeit möglich:**
 
 - **Karte `small` für große Runden:** Mit vier Aufgaben zieht sie sich ab acht Spielern.
-- **"Reproduce Bug" des QA Leads:** wiederholt bisher nur die letzten drei Ereignisse.
 - **DevOps-Spezial-Meshes** als Ergänzung zu den KayKit-Modellen.
 - **LLM-Backlog:** Postmortem mit echtem Modell, Live-Kommentar.
 

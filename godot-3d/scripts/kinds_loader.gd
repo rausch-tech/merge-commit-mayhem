@@ -1,28 +1,21 @@
 class_name KindsLoader
 extends Node
 
-# Async fetcher fuer maps/kinds.json + maps/<id>.json gegen den Backend-Server,
-# mit Fallback auf res://maps/. Gehoert zu Tier 3.9 / Option C - Backend ist
-# Single Source of Truth fuer Kinds-Registry, Godot-Client haelt nur eine
-# Demo-Kopie als Offline-Fallback.
+# Async fetcher for maps/kinds.json from the backend server, with a fallback to
+# res://maps/kinds.json. The backend is the single source of truth for the kinds
+# registry, the client only keeps a copy for the offline case.
 #
 # Usage:
 #   var loader := KindsLoader.new()
 #   add_child(loader)
 #   var ok: bool = await loader.fetch_kinds(http_base)   # populates MapBuilder cache
-#   var map: Dictionary = await loader.fetch_map(http_base, "office_complex")
 #
-# Beide Calls fallen auf res://maps/ zurueck wenn der Server nicht erreichbar
-# ist oder die Antwort kaputt ist. fetch_map gibt {} zurueck wenn auch der
-# Fallback nicht klappt.
+# fetch_kinds uses the local copy if the server is unreachable or its answer is
+# broken, and returns false if that fails too. Once the registry is loaded,
+# further calls return true at once.
 
 const _HTTP_TIMEOUT_SEC: float = 3.0
 const _RES_KINDS_PATH: String = "res://maps/kinds.json"
-const _RES_MAP_PATH_TEMPLATE: String = "res://maps/%s.json"
-
-# True wenn die Kinds-Registry erfolgreich geladen wurde (HTTP oder Fallback).
-# Idempotent - weitere fetch_kinds-Calls geben sofort True zurueck.
-static var _kinds_loaded_signal: bool = false
 
 # -- public API --------------------------------------------------------------
 
@@ -48,20 +41,6 @@ func fetch_kinds(http_base: String) -> bool:
 			return true
 	push_warning("KindsLoader: kein Fallback gefunden - alle Kinds rendern als graue Box.")
 	return false
-
-func fetch_map(http_base: String, map_id: String) -> Dictionary:
-	if http_base != "":
-		var data: Variant = await _http_get_json("%s/api/maps/%s" % [http_base, map_id])
-		if typeof(data) == TYPE_DICTIONARY and not data.is_empty():
-			return data
-		push_warning("KindsLoader: HTTP fetch /api/maps/%s failed - falling back to res://" % map_id)
-	var path := _RES_MAP_PATH_TEMPLATE % map_id
-	if FileAccess.file_exists(path):
-		var file := FileAccess.open(path, FileAccess.READ)
-		var parsed = JSON.parse_string(file.get_as_text())
-		if typeof(parsed) == TYPE_DICTIONARY:
-			return parsed
-	return {}
 
 # -- HTTP helper -------------------------------------------------------------
 

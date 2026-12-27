@@ -8,9 +8,6 @@ body:
       value: |
         Danke für die Idee. Größere Features werden meist erst diskutiert,
         bevor jemand Code schreibt, das vermeidet Aufwand auf beiden Seiten.
-
-        Für Task-/Sabotage-Ideen kannst du auch das passende Label in
-        [CONTRIBUTING.md](../blob/main/CONTRIBUTING.md) nutzen.
   - type: textarea
     id: problem
     attributes:

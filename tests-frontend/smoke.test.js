@@ -1,4 +1,4 @@
-// Smoke test: every module under static/ loads without throwing.
+// Smoke test: the listed modules under static/ load without throwing.
 //
 // happy-dom gives us window/document/Image so the modules can run their
 // top-level side effects (sprite preloads, etc.) without a real browser.

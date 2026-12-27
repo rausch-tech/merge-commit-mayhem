@@ -70,14 +70,6 @@ func set_hint(hint: String) -> void:
 	_input.placeholder_text = hint
 
 
-func set_locked(locked: bool, reason: String = "") -> void:
-	_input.editable = not locked
-	if locked:
-		_input.placeholder_text = reason
-	if _phrases != null:
-		_phrases.visible = not locked
-
-
 func is_typing() -> bool:
 	return _input.has_focus()
 

@@ -611,7 +611,7 @@ def test_load_map_with_invalid_json_raises_loudly():
         f.write("{ this is not valid JSON }")
         tmp_path = Path(f.name)
 
-    with pytest.raises((Exception,)):  # noqa: B017 - multiple raise paths tested
+    with pytest.raises((Exception,)):  # multiple raise paths tested
         load_map(tmp_path)
 
 
@@ -633,7 +633,7 @@ def test_load_map_with_missing_required_field_raises_loudly():
         json.dump(incomplete, f)
         tmp_path = Path(f.name)
 
-    with pytest.raises((Exception,)):  # noqa: B017 - multiple raise paths tested
+    with pytest.raises((Exception,)):  # multiple raise paths tested
         load_map(tmp_path)
 
 
