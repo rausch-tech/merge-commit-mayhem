@@ -11,7 +11,7 @@ Initial-Werte sind absichtlich asymmetrisch (CPU hoch, Memory tief,
 Queue hoch), damit der Spieler ueberlegen muss in welcher Reihenfolge
 er korrigiert. Der Soft-Failure-Modus ist „weiter klicken bis alles
 green" - kein Hard-Reset, keine Sackgassen, da alle Werte in [0, 100]
-clamping. Sven's playtest soll zeigen ob der Schwierigkeitsgrad passt.
+clamping. Ein Playtest soll zeigen ob der Schwierigkeitsgrad passt.
 """
 
 import random

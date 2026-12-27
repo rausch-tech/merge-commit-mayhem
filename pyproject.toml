@@ -68,7 +68,7 @@ disable_error_code = ["misc", "arg-type"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = [".worktrees", "merge_conflict_mayhem_project"]
+extend-exclude = [".worktrees", ".intern", "merge_conflict_mayhem_project"]
 
 [tool.ruff.lint]
 select = [

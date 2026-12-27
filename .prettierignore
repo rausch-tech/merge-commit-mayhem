@@ -12,5 +12,6 @@ images/
 sounds/
 maps/
 
-# Original design pack — keep its formatting as-is
+# Local only
+.intern/
 merge_conflict_mayhem_project/

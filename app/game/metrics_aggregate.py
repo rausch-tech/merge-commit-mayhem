@@ -8,8 +8,8 @@ repairsCompleted, coffeeEnergyAvgAtEnd, playersAliveAtEnd}``.
 
 Aggregator returns win-rates per team, mean duration / meetings /
 force-reboots, summed task counts per role, etc. Designed for cheap
-read-only access - Sven hits ``/api/metrics`` after a Live-Test to see
-balancing trends without scp'ing the JSONL files off the server.
+read-only access - ``/api/metrics`` shows balancing trends after a live
+test without copying the JSONL files off the server.
 
 Failure modes:
 

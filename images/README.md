@@ -1,6 +1,6 @@
 # Images
 
-Composite spritesheets + single-asset images für MCM. Generiert per AI nach den Prompts in `merge_conflict_mayhem_project/docs/05_asset_pack_master_prompt.md`, außer `ingame.png` (Screenshot des 3D-Clients).
+Composite spritesheets + single-asset images für MCM. Mit KI generiert, außer `ingame.png` (Screenshot des 3D-Clients).
 
 ## Quellen für verkleinerte Kopien
 
@@ -34,4 +34,4 @@ Die Clients laden diese Sheets nicht direkt, sondern Kopien daraus:
 
 - **Keine Bildbearbeitung committen ohne Notiz.** Diese Sheets sind die einzige Quelle. Wenn du sie zerschnipselst (z. B. einzelne Tiles als separate PNGs), benenn die Originale nicht um.
 - **Sprite-Coords stehen im Code**, nicht in den Sheets. `static/sprites.js` bezieht sich auf die gepackten Atlanten in `static/images/2d/`, nicht auf die Originale hier. Wenn du einen Atlas neu erzeugst, prüf, ob die `SPRITES`-Einträge noch passen.
-- **Lizenz:** AI-generiert von Sven für dieses Projekt. Keine externe Verwendung ohne Rücksprache.
+- **Lizenz:** AI-generiert für dieses Projekt. Keine externe Verwendung ohne Rücksprache.
